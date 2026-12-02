@@ -1,0 +1,62 @@
+/* Collega i moduli extra al pannello. Ogni pezzo e' isolato: se uno fallisce, il resto di Lio funziona lo stesso. */
+const sfx = new URL(import.meta.url).search;
+const carica = (n) => import("./" + n + sfx).catch(() => null);
+const [AGG, CODA, GESTI, AZ] = await Promise.all([carica("lio_extra_aggiorna.js"), carica("lio_extra_coda.js"), carica("lio_extra_gesti.js"), carica("lio_extra_azioni.js")]);
+const prova = (f) => { try { return f(); } catch (e) { return undefined; } };
+
+export const CSS_INTEGRA = (AZ ? AZ.CSS_EXTRA : "") + `
+.banner-aggiorna{position:absolute;left:14px;right:14px;top:calc(env(safe-area-inset-top,0px) + 8px);z-index:9;display:flex;align-items:center;gap:10px;background:var(--accent);color:var(--on-accent,#fff);border-radius:16px;padding:10px 14px;box-shadow:0 6px 20px rgba(0,0,0,.35)}
+.banner-aggiorna .t{flex:1;font-weight:650}.banner-aggiorna button{border:none;border-radius:12px;min-height:36px;padding:0 12px;font-weight:700;background:rgba(255,255,255,.22);color:inherit}
+.coda-badge{position:absolute;right:14px;top:calc(env(safe-area-inset-top,0px) + 8px);z-index:8}
+`;
+
+/* all'avvio del pannello (dopo il disegno delle schede) */
+export function integra(p, W) {
+  if (!W.location) return;   // senza browser vero (test) non parte nulla
+  if (AGG) prova(() => {
+    AGG.applicaDimensioneTesto(p, AGG.leggiDimensioneTesto(W.localStorage), () => p._scalaTesto());
+    p._agg = AGG.creaAggiornatore({ doc: document, host: p.shadowRoot, url: new URL("versione.json", import.meta.url).href,
+      inSospeso: () => !!(p._coda && p._coda.inAttesa()), online: () => W.navigator.onLine !== false });
+    p._agg.avvia();
+  });
+  if (CODA) prova(() => {
+    p._coda = CODA.creaCoda({ storage: W.localStorage, call: (c, a) => p.call(c, a) });
+    CODA.collegaRete(W, p._coda);
+    p._app.appendChild(CODA.creaBadge(document, p._coda));
+  });
+  if (GESTI) prova(() => {
+    installaGesti(p, W);
+  });
+}
+function installaGesti(p, W) {
+  GESTI.installaBarra(p._tabbar, { voci: ["oggi", "posta", "wallet"], nav: W.navigator,
+    attivo: () => GESTI.leggiGesti(W.localStorage).scorrevole,
+    anteprima: (id) => { p._prevTab = p._prevTab || p._tab; p._showSettings = false; p._detailId = null; if (id === "posta") p._postaElenco = false; p._go(id); },
+    conferma: () => { p._prevTab = null; },
+    annulla: () => { const t = p._prevTab; p._prevTab = null; if (t) p._go(t); } });
+  GESTI.installaSwipe(p._content, { tab: () => p._tab, prefs: () => GESTI.leggiGesti(W.localStorage), nav: W.navigator,
+    azione: (az, r, id) => { if (!id) return; if (az === "dopo") p._rimanda((p._tab === "posta" ? "m:" : "p:") + id, () => p._go(p._tab));
+      else if (p._coda) p._coda.esegui(az, { id: isNaN(Number(id)) ? id : Number(id) }).then(() => p._go(p._tab), () => {}); } });
+}
+
+/* tocco sul pulsante tondo: foglio azioni (se disponibile), altrimenti chat */
+export function tocco(p, W) {
+  if (!AZ || !W.location) return false;
+  return !!prova(() => {
+    const f = AZ.fabSheet(document, { onAzione: (id) => { f.close && f.close();
+      if (id === "chiedi") p._apriChiedi();
+      else if (id === "scansiona") p._apriDocumento();
+      else if (id === "spesa") { p._showSettings = false; p._detailId = null; p._go("wallet"); }
+      else if (id === "nota") p._apriChiedi({ precompila: "Appunta: " });
+      else if (id === "attivita") p._apriChiedi({ precompila: "Ricordami di " }); } });
+    p._app.appendChild(f.el);
+    return true;
+  });
+}
+
+/* righe in Impostazioni */
+export function impostazioniExtra(p, W, b, h) {
+  if (AGG) prova(() => b.appendChild(h("div", { class: "card" }, h("div", { class: "lbl", text: "Testo" }), AGG.creaSelettoreDimensioneTesto(document, { host: p, autoFn: () => p._scalaTesto() }))));
+  if (GESTI) prova(() => b.appendChild(GESTI.sezioneGesti(h, W.localStorage)));
+  prova(() => import("./lio_extra_push.js" + sfx).then((m) => m.montaPush(b, (c, a) => p.call(c, a))).catch(() => {}));
+}

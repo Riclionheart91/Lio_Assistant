@@ -62,6 +62,8 @@ function clear(e) {
 }
 
 const W = typeof window !== "undefined" ? window : globalThis;
+/* Moduli extra (aggiornamento, coda offline, gesti, azioni, notifiche): se non si caricano, Lio funziona uguale. */
+const EXTRA = await import("./lio_extra_integra.js" + (typeof import.meta !== "undefined" ? new URL(import.meta.url).search : "")).catch(() => null);
 const ICONS = {
   oggi: ["M12 8a4 4 0 100 8 4 4 0 000-8z", "M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"],
   posta: ["M22 12h-6l-2 3h-4l-2-3H2", "M5.5 5.1L2 12v6a2 2 0 002 2h16a2 2 0 002-2v-6l-3.5-6.9A2 2 0 0016.8 4H7.2a2 2 0 00-1.7 1.1z"],
@@ -86,6 +88,11 @@ const ICONS = {
   microfono: ["M12 3a3 3 0 00-3 3v6a3 3 0 006 0V6a3 3 0 00-3-3z", "M19 11a7 7 0 01-14 0", "M12 18v3"],
   fotocamera: ["M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z", "M12 9a4 4 0 100 8 4 4 0 000-8z"],
   altoparlante: ["M11 5L6 9H3v6h3l5 4z", "M15.5 8.5a5 5 0 010 7", "M18.5 5.5a9 9 0 010 13"],
+  fattura: ["M6 2h9l5 5v15H6z", "M14 2v6h6", "M9 13h6", "M9 17h6"],
+  grafico: ["M4 20V10", "M10 20V4", "M16 20v-8", "M22 20H2"],
+  lampo: ["M13 2L4 14h7l-1 8 9-12h-7z"],
+  carrello: ["M6 6h15l-2 9H8z", "M6 6L5 3H2", "M9 20h.01", "M18 20h.01"],
+  freccia: ["M9 6l6 6-6 6"],
   collega: ["M10 13a5 5 0 007 0l3-3a5 5 0 00-7-7l-1 1", "M14 11a5 5 0 00-7 0l-3 3a5 5 0 007 7l1-1"],
 };
 
@@ -185,18 +192,18 @@ function conX(campo, dopo) {
 const VERSIONE_APP = "2026-12-02 08:45 \u00B7 grafico";
 const CSS = `
 :host{display:block;height:100vh;height:100dvh;overflow:hidden;
-  --bg:#F6F5F1;--card:#FFFFFF;--text:#1B1B1A;--sub:#5E5E58;--accent:#0F6E64;--sep:#EEECE5;
+  --bg:#F2F6F5;--card:#FFFFFF;--text:#14201E;--sub:#566662;--accent:#0F6E64;--sep:#E6EDEB;--on-accent:#FFFFFF;--tile-fg:#0B1211;
   --tint-bg:#E1F0ED;--tint-fg:#0B5750;--warn-bg:#FBEBD5;--warn-fg:#8A4A06;
   --danger-bg:#FBE9E7;--danger-fg:#A52A1E;--ok-bg:#E3F3E7;--ok-fg:#1B6B34;
   --bme:#0F6E64;--bai:#FFFFFF;
-  --chip:#ECEAE2;--chip-fg:#3B3B37;--field:#EFEDE6;--overlay:rgba(0,0,0,.4);--tabbar:#FFFFFF;--tabsep:#D8D6CC;
+  --chip:#E6EDEB;--chip-fg:#33413E;--field:#EAF0EE;--overlay:rgba(0,0,0,.4);--tabbar:#FFFFFF;--tabsep:#D3DDDA;
   font-family:Inter,-apple-system,"SF Pro Text",system-ui,sans-serif;color:var(--text)}
 @media (prefers-color-scheme: dark){:host{
-  --bg:#121211;--card:#1E1E1C;--text:#F2F1EC;--sub:#B4B3AA;--accent:#4FB8A8;--sep:#2E2E2A;
+  --bg:#0E1413;--card:#162120;--text:#F1F5F4;--sub:#9DB0AC;--accent:#4FB8A8;--sep:#243230;--on-accent:#06201C;
   --tint-bg:#14332E;--tint-fg:#8ADCCD;--warn-bg:#3A2A12;--warn-fg:#FFB866;
   --danger-bg:#3B1F1C;--danger-fg:#FF8A7D;--ok-bg:#16301F;--ok-fg:#7BD99A;
-  --bme:#0F6E64;--bai:#2A2A27;
-  --chip:#2A2A27;--chip-fg:#D4D3CA;--field:#2A2A27;--overlay:rgba(0,0,0,.6);--tabbar:#1E1E1C;--tabsep:#34342F}}
+  --bme:#0F6E64;--bai:#1F2D2B;
+  --chip:#1F2D2B;--chip-fg:#D2E0DD;--field:#1F2D2B;--overlay:rgba(0,0,0,.6);--tabbar:#162120;--tabsep:#2A3836}}
 @media (max-width:870px){:host{position:fixed;inset:0;height:auto}}
 *{box-sizing:border-box}
 button,input,textarea{font-family:inherit;font-size:inherit;color:inherit}
@@ -212,19 +219,19 @@ button{cursor:pointer}
 .head .t{flex:1}
 .head .t{display:flex;flex-direction:column;gap:2px;min-width:0}
 .eyebrow{font-size:calc(12px * var(--ts,1));font-weight:600;letter-spacing:.04em;color:var(--sub);text-transform:uppercase}
-h1{margin:0;font-size:calc(28px * var(--ts,1));line-height:34px;font-weight:650;letter-spacing:-.02em}
+h1{margin:0;font-size:calc(34px * var(--ts,1));line-height:40px;font-weight:800;letter-spacing:-.025em}
 h2{margin:0;font-size:calc(17px * var(--ts,1));font-weight:700}
 .icon-btn{width:44px;height:44px;border:none;background:var(--card);color:var(--accent);border-radius:22px;
   display:flex;align-items:center;justify-content:center;flex:none;padding:0}
 .back{display:flex;align-items:center;gap:2px;min-height:44px;border:none;background:none;color:var(--accent);
   font-size:calc(16px * var(--ts,1));padding:0 4px 0 0;align-self:flex-start}
-.card{background:var(--card);border-radius:20px;padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+.card{background:var(--card);border-radius:22px;padding:16px 18px;display:flex;flex-direction:column;gap:8px}
 .card .lbl{font-size:calc(12px * var(--ts,1));font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--accent)}
 .card p{margin:0;font-size:calc(14px * var(--ts,1));line-height:20px;white-space:pre-wrap;overflow-wrap:anywhere}
 .sec{display:flex;flex-direction:column;gap:8px}
 .sec-h{display:flex;justify-content:space-between;align-items:baseline;padding:0 4px}
 .link{border:none;background:none;color:var(--accent);font-size:calc(14px * var(--ts,1));min-height:44px;padding:0 4px}
-.list{background:var(--card);border-radius:20px;display:flex;flex-direction:column;overflow:hidden;overflow:clip;isolation:isolate}
+.list{background:var(--card);border-radius:22px;display:flex;flex-direction:column;overflow:hidden;overflow:clip;isolation:isolate}
 @supports (overflow:clip){.list{overflow:clip}}
 .row{min-width:0;max-width:100%;box-sizing:border-box;display:flex;align-items:center;gap:12px;padding:10px 14px;min-height:48px;border:none;border-bottom:1px solid var(--sep);
   background:transparent;text-align:left;width:100%}
@@ -257,7 +264,7 @@ h2{margin:0;font-size:calc(17px * var(--ts,1));font-weight:700}
 .avviso .m{flex:1;min-width:0}.avviso b{display:block;font-weight:600}
 .avviso .btn{min-height:44px;flex:none}
 .sintesi{margin:0;font-size:calc(20px * var(--ts,1));line-height:26px;font-weight:600}
-.adesso{background:var(--card);border-radius:20px;padding:18px;display:flex;flex-direction:column;gap:6px}
+.adesso{background:var(--card);border-radius:22px;padding:20px;display:flex;flex-direction:column;gap:6px}
 .adesso .eb{font-size:calc(12px * var(--ts,1));font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--accent)}
 .adesso .sub{margin:0;font-size:calc(14px * var(--ts,1));line-height:20px;color:var(--sub)}
 .conta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
@@ -267,6 +274,13 @@ h2{margin:0;font-size:calc(17px * var(--ts,1));font-weight:700}
 .page,.card,.list,.row,.row .m,.drow,.drow .dm,.adesso,.conta,.conta div,.blocco,.blocco-c,.dec,.sec,.tabbar,.sheet{min-width:0;max-width:100%;overflow-wrap:anywhere}
 .tabbar{box-sizing:border-box;width:100%}
 .scroll>*,.page>*{min-width:0;max-width:100%}
+.tile{flex:none;width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:var(--c,var(--accent));color:var(--tile-fg)}
+.row .chev{flex:none;color:var(--sub);opacity:.7;display:flex}
+.list .row{padding:12px 16px;gap:14px;min-height:60px}
+.list .row .tt{font-size:calc(16px * var(--ts,1));line-height:21px}
+.list .row.fine{border-bottom:none}
+.list .slot{display:contents}
+.eyebrow{letter-spacing:.09em;font-size:calc(11.5px * var(--ts,1))}
 .row .imp{flex:none;font-size:calc(15px * var(--ts,1));font-weight:650}
 .row .ss.rosso{color:var(--danger-fg)}
 .row .ora{flex:none;min-width:52px;font-size:calc(14px * var(--ts,1));font-weight:650;color:var(--accent)}
@@ -330,7 +344,7 @@ h1.big-t{font-size:calc(28px * var(--ts,1));line-height:34px}
 .posta .eyebrow{font-size:calc(11px * var(--ts,1))}
 .posta.page,.posta{gap:8px}
 .pill{position:relative;min-height:44px;padding:0 13px;flex:1 1 auto;border:none;border-radius:20px;background:var(--chip);color:var(--chip-fg);font-size:calc(13px * var(--ts,1));font-weight:600;white-space:nowrap}
-.pill[aria-pressed="true"]{background:var(--accent);color:#fff}
+.pill[aria-pressed="true"]{background:var(--accent);color:var(--on-accent)}
 .pills{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
 .campox{position:relative;width:100%}
 .campox .search{padding-right:44px}
@@ -345,7 +359,7 @@ input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none;appeara
 .btn-row>.btn.plain:not(:first-child),.btn-row>.btn.danger:not(:first-child){flex:0 0 auto}
 a.btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
 .btn{min-height:44px;border:none;border-radius:12px;padding:0 14px;font-size:calc(14px * var(--ts,1));font-weight:600;background:var(--tint-bg);color:var(--tint-fg)}
-.btn.primary{background:var(--accent);color:#fff}
+.btn.primary{background:var(--accent);color:var(--on-accent)}
 .btn.danger{background:var(--danger-bg);color:var(--danger-fg)}
 .btn.plain{background:transparent;border:1.5px solid var(--tabsep);color:var(--text)}
 .btn[disabled]{opacity:.5;cursor:default}
@@ -404,7 +418,7 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;text-decorat
 :host([data-pwa]) .lio-fab{bottom:calc(76px + max(10px,calc(env(safe-area-inset-bottom,0px) - 8px)) + 14px)}}
 .lio-fab{position:absolute;right:16px;bottom:calc(76px + var(--gap,0px) + 8px + 14px);z-index:5;width:60px;height:60px;border-radius:30px;border:none;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(0,0,0,.35);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation;transition:transform .12s}
 .lio-fab.premuto{transform:scale(1.18)}
-.scroll{padding-bottom:110px}
+.scroll{padding-bottom:156px}
 @media (prefers-reduced-motion: reduce){.lio-fab{transition:none}}
 .sugg{display:flex;gap:8px;padding:4px 14px 6px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;background:var(--card)}
 .sugg::-webkit-scrollbar{display:none}
@@ -682,7 +696,7 @@ class AssistentePanel extends HTMLElement {
       } catch (e) { /* niente */ }
     }
     const style = document.createElement("style");
-    style.textContent = CSS;
+    style.textContent = CSS + (EXTRA ? EXTRA.CSS_INTEGRA : "");
     this._content = h("div", { class: "scroll", role: "main" });
     this._tabbar = h("nav", { class: "tabbar", "aria-label": "Schede" });
     this._overlay = h("div");
@@ -694,6 +708,7 @@ class AssistentePanel extends HTMLElement {
     this._scalaTesto();
     this._drawTabs();
     this._barraScorrimento();
+    if (EXTRA) EXTRA.integra(this, W);
   }
 
   /* Scorrendo verso il basso la barra "Chiedi a Lio" si ritira (piu' spazio al contenuto); torna scorrendo su o a fine pagina. */
@@ -745,6 +760,7 @@ class AssistentePanel extends HTMLElement {
 
   /* Segue la dimensione del testo scelta su iPhone (Impostazioni > Schermo e luminosita' > Dimensione testo). */
   _scalaTesto() {
+    try { if (W.localStorage.getItem("lio_dim_testo") && W.localStorage.getItem("lio_dim_testo") !== "auto") return; } catch (e) { /* auto */ }
     try {
       if (!this.style || !this.style.setProperty) return;
       const sonda = document.createElement("span");
@@ -848,7 +864,7 @@ class AssistentePanel extends HTMLElement {
       if (!attivo) return;
       attivo = false;
       if (lungo) { lungo = false; if (this._chiediFinisci) this._chiediFinisci(); return; }
-      if (!annulla) this._apriChiedi();
+      if (!annulla && !(EXTRA && EXTRA.tocco(this, W))) this._apriChiedi();
     };
     btn.addEventListener("pointerdown", (ev) => {
       attivo = true; lungo = false; x0 = ev.clientX; y0 = ev.clientY;
@@ -1152,10 +1168,20 @@ class AssistentePanel extends HTMLElement {
   }
 
   /* Riga semplice: titolo, riga sotto e un valore a destra. */
-  _rigaVoce(titolo, sotto, destra, onclick, dataId) {
+  /* ico: [nome icona, colore] -> quadratino colorato a sinistra; senza testo a destra compare la freccia. */
+  _rigaVoce(titolo, sotto, destra, onclick, dataId, ico) {
     return h("button", { class: "row", "data-id": dataId !== undefined && dataId !== null ? String(dataId) : null, onclick },
+      ico ? h("span", { class: "tile", style: "--c:" + ico[1], "aria-hidden": "true" }, icon(ico[0], 22)) : null,
       h("span", { class: "m" }, h("span", { class: "tt", text: titolo }), sotto ? h("span", { class: "ss", text: sotto }) : null),
-      destra ? h("span", { class: "imp", text: destra }) : null);
+      destra ? h("span", { class: "imp", text: destra }) : h("span", { class: "chev", "aria-hidden": "true" }, icon("freccia", 18)));
+  }
+
+  /* L'ultima riga di una lista non ha il filetto sotto, anche quando le righe arrivano a pezzi. */
+  _bordi(lista) {
+    const righe = [];
+    const raccogli = (n) => { for (const c of n.children || []) { if (c.className && String(c.className).split(" ").includes("row")) righe.push(c); else raccogli(c); } };
+    raccogli(lista);
+    righe.forEach((r, i) => r.classList.toggle("fine", i === righe.length - 1));
   }
 
   /* "Dopo": rimando solo la comparsa nelle schermate Oggi e Posta, mai la scadenza. Si ricorda sul telefono. */
@@ -1348,7 +1374,7 @@ class AssistentePanel extends HTMLElement {
           const el = ((r && r.mail) || []).filter((x) => x.semaforo !== "attesa" && !x.rimbalzo && !this._dopoAttivo("m:" + x.key));
           if (!el.length) return;
           slot.mail.appendChild(this._rigaVoce(el.length + (el.length === 1 ? " mail da rispondere" : " mail da rispondere"),
-            "La più urgente è di " + (el[0].mittente || "un mittente"), "", () => { this._postaElenco = false; this._go("posta"); }));
+            "La più urgente è di " + (el[0].mittente || "un mittente"), "", () => { this._postaElenco = false; this._go("posta"); }, null, ["mail", "#7CC4FF"]));
         }, () => {});
         const altri = this._blocco("Altro da decidere", false);
         altri.el.hidden = true;
@@ -1359,7 +1385,7 @@ class AssistentePanel extends HTMLElement {
           const sp = d && d.spese;
           if (sp && sp.n) {
             slot.soldi.appendChild(this._rigaVoce(sp.n + (sp.n === 1 ? " spesa da verificare" : " spese da verificare"),
-              (sp.prime || []).slice(0, 2).map((x) => (x.desc || "Spesa") + " " + euro(x.importo)).join(" · ") || "Categorie già proposte", "Controlla", () => this._go("wallet")));
+              (sp.prime || []).slice(0, 2).map((x) => (x.desc || "Spesa") + " " + euro(x.importo)).join(" · ") || "Categorie già proposte", "", () => this._go("wallet"), null, ["wallet", "#FFC46B"]));
           }
         }, true);
         b.appendChild(altri.el);
@@ -1368,7 +1394,7 @@ class AssistentePanel extends HTMLElement {
           slot.spesa.appendChild(this._rigaVoce("Da comprare · " + (d.totale || d.voci.length), "Ciò che manca in casa", "", () => this._foglio("Da comprare", (corpo) => {
             corpo.appendChild(h("div", { class: "list" }, d.voci.slice(0, 30).map((v) => h("div", { class: "row" }, h("div", { class: "m" },
               h("span", { class: "tt", text: v.nome }), v.quantita ? h("span", { class: "ss", text: String(v.quantita) }) : null)))));
-          })));
+          }), null, ["carrello", "#9BE3A8"]));
         }, () => {});
         this.call("consigli").then((d) => {
           if (gen !== this._gen || !d || !Array.isArray(d.consigli) || !d.consigli.length) return;
@@ -1382,7 +1408,7 @@ class AssistentePanel extends HTMLElement {
           const lista = scadenze.map((c) => c.id);
           slot.scad.appendChild(this._rigaVoce("Scadenze · " + scadenze.length, "La prossima: " + (scadenze[0].titolo || "una pratica") + ", " + dataBreve(scadenze[0].scadenza), "", () => this._foglio("Scadenze", (corpo, chiudi) => {
             corpo.appendChild(h("div", { class: "list" }, scadenze.slice(0, 20).map((c) => this._riga(c, () => { chiudi(); this._apriDettaglio(c.id, lista); }))));
-          })));
+          }), null, ["agenda", "#FF9E9E"]));
         }
         // 5) Oggi e Stasera: solo calendario principale; le agende altrui non si vedono qui
         const agBox = h("div", { class: "dec" });
@@ -1406,7 +1432,7 @@ class AssistentePanel extends HTMLElement {
         }).catch(() => {});
         // 6) cosa ha fatto Lio
         b.appendChild(h("section", { class: "sec" }, h("div", { class: "eyebrow", text: "Lio" }),
-          h("div", { class: "list" }, this._rigaVoce("Cosa ha fatto Lio", "Ultime azioni, con annulla", "", () => this._foglioAttivita()))));
+          h("div", { class: "list" }, this._rigaVoce("Cosa ha fatto Lio", "Ultime azioni, con annulla", "", () => this._foglioAttivita(), null, ["lista", "#B9A7FF"]))));
         b.appendChild(h("div", { class: "pratica-fondo" }));
       }, "oggi");
   }
@@ -4546,6 +4572,7 @@ class AssistentePanel extends HTMLElement {
       return;
     }
     if (sez === "notifiche") {
+      if (EXTRA) EXTRA.impostazioniExtra(this, W, b, h);
       this._gruppoInterruttori(b, s, [["briefing", "Briefing del mattino"], ["riepilogo_sera", "Riepilogo serale (21:00)"], ["scadenze_auto", "Scadenze in calendario"], ["promemoria", "Promemoria pratiche aperte"]],
         "Briefing: 7:30 (lun-gio), 8:30 (ven), 9:00 (weekend). Niente avvisi dalle 22 alle 7:30.");
       return;
