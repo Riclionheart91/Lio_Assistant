@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta http-equiv="Cache-Control" content="no-cache, must-revalidate">
+<meta charset="utf-8">
+<title>Lio</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Lio">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#121211">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+html,body{margin:0;height:100%;width:100%;max-width:100vw;overflow-x:hidden;overscroll-behavior-x:none;background:#121211;color:#F2F1EC;font-family:-apple-system,"SF Pro Text",system-ui,sans-serif}
+@media (prefers-color-scheme: light){html,body{background:#F6F5F1;color:#1B1B1A}}
+assistente-panel{display:block;position:fixed;top:0;right:0;bottom:0;left:0;width:100%;height:auto}
+#login{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:24px;background:inherit;z-index:10}
+#login div{width:100%;max-width:360px;display:flex;flex-direction:column;gap:12px}
+#login h1{margin:0 0 4px;font-size:28px}
+#login p{margin:0;font-size:15px;line-height:22px;opacity:.75}
+#login button{min-height:48px;border:none;border-radius:12px;font-size:16px;font-weight:600;background:#0F6E64;color:#fff}
+#err{color:#FF8A7D;font-size:14px;min-height:18px}
+#url{display:none;min-height:48px;box-sizing:border-box;width:100%;padding:0 14px;border-radius:12px;border:1px solid rgba(127,127,127,.4);background:transparent;color:inherit;font-size:16px}
+</style>
+</head>
+<body>
+<div id="login">
+  <div>
+    <h1>Lio</h1>
+    <p>Entra una volta con il tuo account di Home Assistant: poi l'app ricorda l'accesso.</p>
+    <input id="url" type="url" inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Indirizzo di Home Assistant (https://…)" aria-label="Indirizzo di Home Assistant">
+    <div id="err" role="alert"></div>
+    <button id="entra" type="button">Entra</button>
+  </div>
+</div>
+<script type="module">
+import("./lio_main.js?v=" + Math.floor(Date.now() / 60000) + "h");
+</script>
+</body>
+</html>
