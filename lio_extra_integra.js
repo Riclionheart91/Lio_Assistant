@@ -7,6 +7,12 @@ const prova = (f) => { try { return f(); } catch (e) { return undefined; } };
 export const CSS_INTEGRA = (AZ ? AZ.CSS_EXTRA : "") + `
 .banner-aggiorna{position:absolute;left:14px;right:14px;top:calc(env(safe-area-inset-top,0px) + 8px);z-index:9;display:flex;align-items:center;gap:10px;background:var(--accent);color:var(--on-accent,#fff);border-radius:16px;padding:10px 14px;box-shadow:0 6px 20px rgba(0,0,0,.35)}
 .banner-aggiorna .t{flex:1;font-weight:650}.banner-aggiorna button{border:none;border-radius:12px;min-height:36px;padding:0 12px;font-weight:700;background:rgba(255,255,255,.22);color:inherit}
+.dim-testo{display:flex;flex-direction:column;gap:10px}.dim-testo .lbl{display:none}
+.dim-testo [role=group]{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:none;border-radius:20px;min-height:40px;padding:0 14px;background:var(--chip);color:var(--chip-fg);font-weight:600;font-size:calc(14px * var(--ts,1))}
+.chip[aria-pressed="true"]{background:var(--accent);color:var(--on-accent,#fff)}
+.list label.row input[type=checkbox]{width:24px;height:24px;flex:none;accent-color:var(--accent)}
+.list select{background:var(--field);color:var(--text);border:none;border-radius:12px;padding:10px}
 .coda-badge{position:absolute;right:14px;top:calc(env(safe-area-inset-top,0px) + 8px);z-index:8}
 `;
 
