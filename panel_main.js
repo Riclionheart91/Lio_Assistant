@@ -406,6 +406,7 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;text-decorat
   border:1px solid var(--tabsep);border-radius:32px;padding:6px;margin:0 auto calc(var(--gap,0px) + 8px);
   box-shadow:0 8px 28px rgba(0,0,0,.35);
   width:calc(100% - 28px);max-width:420px;align-self:center;position:relative;z-index:6}
+.tabbar{touch-action:none;-webkit-user-select:none;user-select:none}
 .tab{min-height:52px;border:none;background:none;border-radius:26px;transition:background .15s;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
   font-size:calc(11px * var(--ts,1));font-weight:500;color:var(--sub)}
 .tab[aria-current="page"]{color:var(--accent);font-weight:600;background:var(--tint-bg)}

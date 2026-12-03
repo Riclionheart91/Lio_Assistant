@@ -6,7 +6,7 @@ export const AZIONI = {
   posta: [["nessuna", "Nessuna"], ["chiudi", "Chiudi pratica"], ["non_attinente", "Non attinente"], ["dopo", "Dopo"]],
   wallet: [["nessuna", "Nessuna"], ["dopo", "Dopo"]],
 };
-const PRED = { scorrevole: false, swipe: false, posta: "chiudi", wallet: "nessuna" };
+const PRED = { scorrevole: true, swipe: false, posta: "chiudi", wallet: "nessuna" };
 
 export function leggiGesti(st) {
   try { const o = JSON.parse(st.getItem(CHIAVE_GESTI) || "{}"); return Object.assign({}, PRED, o && typeof o === "object" ? o : {}); }
