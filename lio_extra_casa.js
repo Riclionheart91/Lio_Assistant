@@ -329,14 +329,15 @@ export const CSS_CASA = `
 .cs{padding:0 16px 24px;color:var(--text);position:relative;-webkit-user-select:none;user-select:none}
 .cs *{box-sizing:border-box}
 .cs-testa{padding:8px 0 4px}
+.cs-corpo{padding-bottom:88px}
 .cs-titolo{margin:0;font-size:calc(34px * var(--ts,1));line-height:1.15;font-weight:800;letter-spacing:-.025em}
 .cs-err{margin:8px 0;padding:10px 12px;border-radius:12px;background:var(--danger-bg,#3B1F1C);color:var(--danger-fg,#FF8A7D);font-size:calc(14px * var(--ts,1))}
 .cs-segwrap{overflow-x:auto;overflow-y:hidden;padding:6px 0;margin:4px -16px 6px;padding-left:16px;padding-right:16px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
 .cs-segwrap::-webkit-scrollbar{display:none}
 .cs-seg{display:inline-flex;flex-wrap:nowrap;gap:0;height:32px;padding:2px;border-radius:9px;background:var(--field,#1F2D2B);min-width:min-content}
-.cs-segb{position:relative;flex:0 0 auto;height:28px;min-width:64px;padding:0 14px;border:0;border-radius:7px;background:transparent;color:var(--sub);font-size:calc(13px * var(--ts,1));font-weight:500;line-height:28px;white-space:nowrap}
+.cs-segb{position:relative;flex:0 0 auto;height:28px;min-width:64px;padding:0 14px;border:0;border-radius:7px;background:transparent;color:var(--text);font-size:calc(13px * var(--ts,1));font-weight:500;line-height:28px;white-space:nowrap}
 .cs-segb::before{content:"";position:absolute;left:0;right:0;top:-8px;bottom:-8px}
-.cs-segb.on{background:var(--tint-bg);color:var(--tint-fg);font-weight:700;outline:1px solid var(--accent);outline-offset:-1px}
+.cs-segb.on{background:var(--card);color:var(--text);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.25)}
 .cs-stanza{margin:18px 0 10px;font-size:calc(20px * var(--ts,1));font-weight:700;letter-spacing:-.01em}
 .cs-griglia{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .cs-tessera{--t-fg:#E8F0EE;--t-sub:#9DB0AC;display:flex;flex-direction:column;justify-content:space-between;min-height:108px;padding:10px 12px 12px;border-radius:20px;background:#1D2928;color:var(--t-fg);-webkit-touch-callout:none}

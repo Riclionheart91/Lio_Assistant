@@ -570,6 +570,8 @@ h2{font-size:calc(20px * var(--ts,1));font-weight:700}
 .lio-fab,:host([data-pwa]) .lio-fab{bottom:calc(76px + env(safe-area-inset-bottom,0px) + 14px);right:16px;width:56px;height:56px;border-radius:28px}
 :host([data-pwa]) .tabbar{margin:0 auto calc(env(safe-area-inset-bottom,0px) + 8px)}
 .seg .pill,.pills .pill,.posta .pill{min-height:44px}
+.posta .seg .pill{padding:0 7px;font-size:calc(12px * var(--ts,1));flex:1 1 auto}
+.page{padding-bottom:88px}
 .chip-b{min-height:44px}
 }
 input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea.field,.field,select{border:1px solid var(--tabsep)!important;border-radius:10px;background:var(--card)}
@@ -584,27 +586,19 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea.field,.f
 .list>.row:first-child,.list>.imp-row:first-child{border-radius:12px 12px 0 0}
 .list>.row:last-child,.list>.imp-row:last-child{border-radius:0 0 12px 12px;border-bottom:none}
 .list>.row:only-child,.list>.imp-row:only-child{border-radius:12px}
-/* Sistema di design Volley Coach, con l'accento di Lio: tema unico scuro "di notte", livelli per luminosita' */
-:host{--bg:#0B1220;--card:#141C2E;--field:#1E2A44;--chip:#1E2A44;--chip-fg:#C9D2E3;--tabsep:#26314A;--sep:#26314A;--text:#FFFFFF;--sub:#C9D2E3;--muted:#8E99B3;
-  --accent:#4FB8A8;--on-accent:#000000;--tint-bg:#173A3A;--tint-fg:#8ADCCD;--tabbar:rgba(20,28,46,.92);--overlay:rgba(0,0,0,.6);
-  --ok-fg:#34C759;--ok-bg:#12301F;--warn-fg:#FFD700;--warn-bg:#3A3312;--danger-fg:#FF3B30;--danger-bg:#3B1A1A;--bai:#1E2A44;color-scheme:dark}
+/* Forme e misure dal design Volley Coach; i colori seguono il tema di iPhone */
 .card,.blocco,.blocco-c{border-radius:16px;padding:14px 16px;gap:10px;border:none}
-.list,.row,.imp-row{background:var(--card)}
 .list>.row,.list>.imp-row{border-bottom:1px solid var(--sep)}
 h2,.sec-t,.card>h3{font-size:calc(17px * var(--ts,1));font-weight:700}
-.nota,.sub,.small,.meta{color:var(--muted);font-size:calc(13px * var(--ts,1));line-height:18px}
-.btn{border-radius:999px;min-height:44px;font-size:calc(15px * var(--ts,1));font-weight:700;background:var(--field);color:var(--sub);border:none}
-.btn.primary{background:var(--accent);color:#000}
-.btn.plain{background:var(--field);border:none;color:var(--sub)}
-.btn.danger{background:var(--danger-bg);color:var(--danger-fg)}
-input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea.field,.field,select{background:var(--field);border:1px solid var(--tabsep)!important;border-radius:12px;min-height:44px;color:#fff}
-::placeholder{color:var(--muted)}
+.nota,.sub,.small,.meta{color:var(--sub);font-size:calc(13px * var(--ts,1));line-height:18px}
+.btn{border-radius:999px;min-height:44px;font-size:calc(15px * var(--ts,1));font-weight:700}
+input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea.field,.field,select{background:var(--field);border:1px solid var(--tabsep)!important;border-radius:12px;min-height:44px}
+::placeholder{color:var(--sub)}
 input[type=checkbox]{appearance:none;-webkit-appearance:none;width:22px;height:22px;border:2px solid var(--accent);border-radius:5px;background:transparent;display:inline-grid;place-content:center;flex:none;margin:0}
 input[type=checkbox]:checked{background:var(--accent)}
-input[type=checkbox]:checked::after{content:"";width:10px;height:5px;border-left:2.5px solid #000;border-bottom:2.5px solid #000;transform:rotate(-45deg) translate(1px,-1px)}
+input[type=checkbox]:checked::after{content:"";width:10px;height:5px;border-left:2.5px solid var(--on-accent);border-bottom:2.5px solid var(--on-accent);transform:rotate(-45deg) translate(1px,-1px)}
 .back,.link,.icon-btn,.tab{min-height:44px}
-.tabbar{background:var(--tabbar)}
-.sheet{background:var(--card);border-radius:20px 20px 0 0}
+.sheet{border-radius:20px 20px 0 0}
 `;
 
 /* ---- Pannello --------------------------------------------------------- */
