@@ -1,7 +1,7 @@
 /* Collega i moduli extra al pannello. Ogni pezzo e' isolato: se uno fallisce, il resto di Lio funziona lo stesso. */
 const sfx = new URL(import.meta.url).search;
 const carica = (n) => import("./" + n + sfx).catch(() => null);
-const [AGG, CODA, GESTI, AZ, CASA] = await Promise.all([carica("lio_extra_aggiorna.js"), carica("lio_extra_coda.js"), carica("lio_extra_gesti.js"), carica("lio_extra_azioni.js"), carica("lio_extra_casa.js")]);
+const [AGG, CODA, GESTI, AZ, CASA, DIN] = await Promise.all([carica("lio_extra_aggiorna.js"), carica("lio_extra_coda.js"), carica("lio_extra_gesti.js"), carica("lio_extra_azioni.js"), carica("lio_extra_casa.js"), carica("lio_extra_dinamiche.js")]);
 const prova = (f) => { try { return f(); } catch (e) { return undefined; } };
 
 export const CSS_INTEGRA = (AZ ? AZ.CSS_EXTRA : "") + (CASA ? CASA.CSS_CASA : "") + `
@@ -21,6 +21,7 @@ export const disegnaCasa = CASA ? CASA.disegnaCasa : null;
 /* all'avvio del pannello (dopo il disegno delle schede) */
 export function integra(p, W) {
   if (!W.location) return;   // senza browser vero (test) non parte nulla
+  if (DIN) prova(() => DIN.installa(p, W));
   if (AGG) prova(() => {
     AGG.applicaDimensioneTesto(p, AGG.leggiDimensioneTesto(W.localStorage), () => p._scalaTesto());
     p._agg = AGG.creaAggiornatore({ doc: document, host: p.shadowRoot, url: new URL("versione.json", import.meta.url).href,
@@ -66,5 +67,6 @@ export function tocco(p, W) {
 export function impostazioniExtra(p, W, b, h) {
   if (AGG) prova(() => b.appendChild(h("div", { class: "card" }, h("div", { class: "lbl", text: "Testo" }), AGG.creaSelettoreDimensioneTesto(document, { host: p, autoFn: () => p._scalaTesto() }))));
   if (GESTI) prova(() => b.appendChild(GESTI.sezioneGesti(h, W.localStorage)));
+  if (DIN) prova(() => b.appendChild(DIN.sezioneVibrazione(h)));
   prova(() => import("./lio_extra_push.js" + sfx).then((m) => m.montaPush(b, (c, a) => p.call(c, a))).catch(() => {}));
 }
