@@ -787,7 +787,8 @@ class AssistentePanel extends HTMLElement {
   _doppioTocco() {
     let t0 = 0;
     this.addEventListener("pointerup", (e) => {
-      if (e.clientY > 56) { t0 = 0; return; }
+      const t = e.target && e.target.closest ? e.target.closest("button,a,input,textarea,select") : null;
+      if (e.clientY > 110 || t) { t0 = 0; return; }
       const ora = Date.now();
       if (ora - t0 < 400) {
         t0 = 0;
