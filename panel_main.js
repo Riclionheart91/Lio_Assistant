@@ -569,6 +569,11 @@ h2{font-size:calc(20px * var(--ts,1));font-weight:700}
 .lio-fab,:host([data-pwa]) .lio-fab{bottom:calc(64px + env(safe-area-inset-bottom,0px) + 14px);right:16px;width:56px;height:56px;border-radius:28px}
 :host([data-pwa]) .tabbar{margin:0}
 }
+input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea.field,.field,select{border:1px solid var(--tabsep)!important;border-radius:10px;background:var(--card)}
+.row .btn-row>.btn{flex:1 1 0}
+.pillfield .field,.composer .field{border:none!important;background:transparent}
+.navbar{justify-content:space-between;gap:4px}.navbar .back{margin-right:auto}
+.row .btn-row{gap:8px}
 .back{font-size:calc(17px * var(--ts,1))}
 .sheet{border-radius:14px 14px 0 0}
 /* niente ritaglio/isolamento sulle liste lunghe: su iPhone lasciava una fascia che copriva il testo durante lo scorrimento */
@@ -995,11 +1000,13 @@ class AssistentePanel extends HTMLElement {
     this._go(this._tab);
     return true;
   }
+  _navAttiva() { const l = this._nav || []; return l.length >= 2 && l.indexOf(String(this._detailId)) >= 0; }
   _barraNav() {
     const l = this._nav || [];
     const i = l.indexOf(String(this._detailId));
     if (l.length < 2 || i < 0) return null;
     return h("div", { class: "navbar", role: "group", "aria-label": "Naviga tra le mail" },
+      h("button", { class: "back", "aria-label": "Torna all'elenco", onclick: () => this._chiudiDettaglio() }, icon("indietro", 22), "Indietro"),
       h("button", { class: "icon-btn", "aria-label": "Mail precedente", disabled: i === 0, onclick: () => this._vaiNav(-1) }, "\u2039"),
       h("span", { class: "kv", "aria-live": "polite", text: (i + 1) + " di " + l.length }),
       h("button", { class: "icon-btn", "aria-label": "Mail successiva", disabled: i === l.length - 1, onclick: () => this._vaiNav(1) }, "\u203A"));
@@ -2154,10 +2161,10 @@ class AssistentePanel extends HTMLElement {
           "Spese approvate.", () => carica());
       };
       const dettaglio = h("div", { class: "sec" });
-      dettaglio.hidden = true;
+      dettaglio.hidden = el.length > 1;   // con una sola spesa non serve il riepilogo: c'e' gia' la riga con Approva
       const rivedi = h("button", { class: "btn plain", "aria-expanded": "false" }, "Rivedi una per una");
       rivedi.addEventListener("click", () => { dettaglio.hidden = !dettaglio.hidden; rivedi.setAttribute("aria-expanded", dettaglio.hidden ? "false" : "true"); rivedi.textContent = dettaglio.hidden ? "Rivedi una per una" : "Nascondi"; });
-      b.appendChild(h("section", { class: "adesso" },
+      if (el.length > 1) b.appendChild(h("section", { class: "adesso" },
         h("div", { class: "eb", text: "Da verificare" }),
         h("p", { class: "sintesi", text: el.length + (el.length === 1 ? " spesa nuova" : " spese nuove") }),
         h("p", { class: "sub", text: "Se le categorie ti sembrano giuste, approvale tutte in un tocco." }),
@@ -2358,7 +2365,7 @@ class AssistentePanel extends HTMLElement {
       const sc = d.scansione || {};
       b.appendChild(h("div", { class: "card" }, h("div", { class: "lbl", text: "Da pagare" }),
         h("div", { class: "big", text: euro(r.da_pagare || 0) }),
-        h("div", { class: "kv", text: (r.n_da_pagare || 0) + " bollette" + (r.scadute ? " \u00B7 " + r.scadute + " gi\u00E0 scadute" : "") })));
+        h("div", { class: "kv", text: (r.n_da_pagare || 0) + ((r.n_da_pagare || 0) === 1 ? " bolletta" : " bollette") + (r.scadute ? " \u00B7 " + r.scadute + " gi\u00E0 scadute" : "") })));
       const cerca = h("button", { class: "btn plain" }, sc.stato === "in_corso" ? "Cerco nella posta\u2026" : "Cerca nella posta");
       cerca.disabled = sc.stato === "in_corso";
       cerca.addEventListener("click", () => {
@@ -2774,7 +2781,7 @@ class AssistentePanel extends HTMLElement {
     dest.appendChild(box);
     this._carica(box, () => this.call("mail_dettaglio", { key }), (m, b) => {
       m = m || {};
-      b.appendChild(h("button", { class: "back", "aria-label": "Torna all'elenco", onclick: () => this._chiudiDettaglio() }, icon("indietro", 22), "Indietro"));
+      if (!nb) b.appendChild(h("button", { class: "back", "aria-label": "Torna all'elenco", onclick: () => this._chiudiDettaglio() }, icon("indietro", 22), "Indietro"));
       b.appendChild(h("h1", { text: m.oggetto || "(senza oggetto)" }));
       b.appendChild(h("div", { class: "chips" }, m.rimbalzo
         ? h("span", { class: "badge danger", text: "Non consegnata" })
@@ -3411,7 +3418,7 @@ class AssistentePanel extends HTMLElement {
   _disegnaPratica(p, b, id, ricarica) {
     const c = p.card || {};
     const m = p.messaggio || {};
-    b.appendChild(h("button", { class: "back", "aria-label": "Torna all'elenco", onclick: () => this._chiudiDettaglio() }, icon("indietro", 22), "Indietro"));
+    if (!this._navAttiva()) b.appendChild(h("button", { class: "back", "aria-label": "Torna all'elenco", onclick: () => this._chiudiDettaglio() }, icon("indietro", 22), "Indietro"));
     b.appendChild(h("header", { class: "head" }, h("div", { class: "t" }, h("div", { class: "eyebrow", text: c.stato ? c.stato.replace("_", " ") : "Pratica" }), h("h1", { class: "sm", text: c.titolo || "(senza titolo)" }))));
     const chips = h("div", { class: "chips riga" });
     if (c.scadenza) chips.appendChild(h("span", { class: "badge warn", text: "Scadenza " + dataBreve(c.scadenza) }));
