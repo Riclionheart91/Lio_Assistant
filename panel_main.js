@@ -246,6 +246,7 @@ h2{margin:0;font-size:calc(17px * var(--ts,1));font-weight:700}
 .row.rimbalzo{box-shadow:inset 4px 0 0 var(--danger-fg)}
 .selc{flex:none;width:24px;height:24px;border-radius:50%;border:2px solid var(--muted,#8e8e93);display:inline-flex;align-items:center;justify-content:center;font-size:calc(15px * var(--ts,1));line-height:1;color:transparent;margin-right:10px}
 .row[aria-checked=true] .selc{background:var(--accent,#007AFF);border-color:var(--accent,#007AFF);color:#fff}
+.selbar[hidden]{display:none!important}
 .selbar{position:sticky;bottom:0;z-index:3;background:var(--card);padding:8px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .selbar .n{flex:1;min-width:90px;font-weight:600}
 .badge{font-size:calc(12px * var(--ts,1));font-weight:600;border-radius:8px;padding:4px 8px;background:var(--chip);color:var(--chip-fg);white-space:nowrap}
@@ -1921,7 +1922,7 @@ class AssistentePanel extends HTMLElement {
     });
     disegnaSeg();
     if (!incorporata) page.appendChild(h("button", { class: "back", "aria-label": "Torna a Posta", onclick: () => { this._postaElenco = false; this._go("posta"); } }, icon("indietro", 22), "Posta"));
-    page.appendChild(this._head(null, "Posta", true));
+    page.appendChild(this._head(null, incorporata ? "Posta" : "Tutte le mail", true));
     page.appendChild(conX(cerca));
     page.appendChild(seg);
     page.appendChild(riepilogo);
