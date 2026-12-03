@@ -561,14 +561,16 @@ h2{font-size:calc(20px * var(--ts,1));font-weight:700}
 .seg .pill,.pills .pill,.posta .pill{flex:1 0 auto;min-height:30px;padding:0 12px;border-radius:7px;background:transparent;color:var(--text);font-size:calc(13px * var(--ts,1));font-weight:500;box-shadow:none}
 .seg .pill[aria-pressed="true"],.pills .pill[aria-pressed="true"],.posta .pill[aria-pressed="true"]{background:var(--card);color:var(--text);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.25)}
 .chip-b{border-radius:8px;min-height:32px}
-/* barra delle schede: larga, ancorata in basso, come le app di iPhone */
+/* barra delle schede: galleggiante a pillola, voce attiva evidenziata (stile Volley Coach, colori Lio) */
 @media (max-width:899px){
-.tabbar{width:100%;max-width:none;margin:0;border:none;border-top:.5px solid var(--tabsep);border-radius:0;box-shadow:none;gap:0;
-  padding:6px 8px calc(env(safe-area-inset-bottom,0px) + 4px);background:var(--tabbar);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px)}
-.tab{min-height:48px;border-radius:0;background:none!important;font-size:calc(10px * var(--ts,1));font-weight:500;gap:3px}
-.tab[aria-current="page"]{color:var(--accent);font-weight:600}
-.lio-fab,:host([data-pwa]) .lio-fab{bottom:calc(64px + env(safe-area-inset-bottom,0px) + 14px);right:16px;width:56px;height:56px;border-radius:28px}
-:host([data-pwa]) .tabbar{margin:0}
+.tabbar{width:calc(100% - 28px);max-width:420px;margin:0 auto calc(env(safe-area-inset-bottom,0px) + 8px);border:.5px solid var(--tabsep);border-radius:32px;box-shadow:0 8px 28px rgba(0,0,0,.4);gap:4px;
+  padding:6px;background:var(--tabbar);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px)}
+.tab{min-height:52px;border-radius:26px;background:none;font-size:calc(11px * var(--ts,1));font-weight:500;gap:2px}
+.tab[aria-current="page"]{color:var(--accent);font-weight:600;background:var(--tint-bg)}
+.lio-fab,:host([data-pwa]) .lio-fab{bottom:calc(76px + env(safe-area-inset-bottom,0px) + 14px);right:16px;width:56px;height:56px;border-radius:28px}
+:host([data-pwa]) .tabbar{margin:0 auto calc(env(safe-area-inset-bottom,0px) + 8px)}
+.seg .pill,.pills .pill,.posta .pill{min-height:44px}
+.chip-b{min-height:44px}
 }
 input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea.field,.field,select{border:1px solid var(--tabsep)!important;border-radius:10px;background:var(--card)}
 .row .btn-row>.btn{flex:1 1 0}
@@ -761,10 +763,26 @@ class AssistentePanel extends HTMLElement {
     this._scalaTesto();
     this._drawTabs();
     this._barraScorrimento();
+    this._doppioTocco();
     if (EXTRA) EXTRA.integra(this, W);
   }
 
   /* Scorrendo verso il basso la barra "Chiedi a Lio" si ritira (piu' spazio al contenuto); torna scorrendo su o a fine pagina. */
+  /* Doppio tocco rapido sul bordo alto del telefono: torna all'inizio della pagina (anche nei fogli e nel dettaglio). */
+  _doppioTocco() {
+    let t0 = 0;
+    this.addEventListener("pointerup", (e) => {
+      if (e.clientY > 56) { t0 = 0; return; }
+      const ora = Date.now();
+      if (ora - t0 < 400) {
+        t0 = 0;
+        const el = this.shadowRoot && this.shadowRoot.querySelector(".sheet .sec, .sheet .log");
+        const sc = el || this._detPane || this._content;
+        if (sc && sc.scrollTo) sc.scrollTo({ top: 0, behavior: "smooth" }); else if (sc) sc.scrollTop = 0;
+      } else t0 = ora;
+    });
+  }
+
   _barraScorrimento() {
     let ultimo = 0, blocco = 0;
     this._content.addEventListener("scroll", () => {
