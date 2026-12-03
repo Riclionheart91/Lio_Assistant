@@ -425,7 +425,7 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;text-decorat
 .sheet.chatsheet .ch-h .icon-btn{width:36px;height:36px;justify-self:start;background:var(--chip);color:var(--sub)}
 .app{position:relative}
 @media (max-width:899px){:host([data-pwa]) .lio-fab{bottom:calc(68px + max(8px,calc(env(safe-area-inset-bottom,0px) - 12px)) + 14px)}}
-.lio-fab{position:absolute;right:16px;bottom:calc(76px + var(--gap,0px) + 8px + 14px);z-index:5;width:60px;height:60px;border-radius:30px;border:none;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(0,0,0,.35);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation;transition:transform .12s}
+.lio-fab{display:none!important;position:absolute;right:16px;bottom:calc(76px + var(--gap,0px) + 8px + 14px);z-index:5;width:60px;height:60px;border-radius:30px;border:none;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(0,0,0,.35);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation;transition:transform .12s}
 .lio-fab.premuto{transform:scale(1.18)}
 .scroll{padding-bottom:156px}
 @media (prefers-reduced-motion: reduce){.lio-fab{transition:none}}
@@ -607,6 +607,11 @@ input[type=checkbox]:checked{background:var(--accent)}
 input[type=checkbox]:checked::after{content:"";width:10px;height:5px;border-left:2.5px solid var(--on-accent);border-bottom:2.5px solid var(--on-accent);transform:rotate(-45deg) translate(1px,-1px)}
 .back,.link,.icon-btn,.tab{min-height:44px}
 .sheet{border-radius:20px 20px 0 0}
+.icon-btn{min-width:44px;min-height:44px}
+.head .icon-btn{background:none;border:none;box-shadow:none;border-radius:22px;color:var(--accent)}
+.row,.imp-row,.trow:not(.th){min-height:44px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 `;
 
 /* ---- Pannello --------------------------------------------------------- */
@@ -1079,7 +1084,8 @@ class AssistentePanel extends HTMLElement {
     const imp = conImpostazioni ? h("button", { class: "icon-btn", "aria-label": "Impostazioni", onclick: () => this._apriImpostazioni() }, icon("impostazioni", 22)) : null;
     const voce = conVoce ? h("button", { class: "icon-btn", "aria-label": "Parla all'assistente", onclick: () => this._apriChiedi({ ascolta: true }) }, icon("microfono", 22)) : null;
     const foto = conImpostazioni ? h("button", { class: "icon-btn", "aria-label": "Fotografa un documento", onclick: () => this._apriDocumento() }, icon("fotocamera", 22)) : null;
-    const bottoni = [imp].filter(Boolean);   // microfono e fotocamera stanno nel foglio del pulsante tondo
+    const chat = conImpostazioni ? h("button", { class: "icon-btn", "aria-label": "Lio: scrivi, parla o aggiungi", onclick: () => { if (!(EXTRA && EXTRA.tocco(this, W))) this._apriChiedi(); } }, icon("chat", 22)) : null;
+    const bottoni = [chat, imp].filter(Boolean);   // microfono e fotocamera stanno nel foglio del pulsante tondo
     return h("header", { class: "head" },
       h("div", { class: "t" }, eyebrow ? h("div", { class: "eyebrow", text: eyebrow }) : null, h("h1", { text: titolo })),
       bottoni.length > 1 ? h("div", { style: "display:flex;gap:8px" }, ...bottoni) : (bottoni[0] || null));
