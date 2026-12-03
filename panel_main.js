@@ -246,6 +246,14 @@ h2{margin:0;font-size:calc(17px * var(--ts,1));font-weight:700}
 .row.rimbalzo{box-shadow:inset 4px 0 0 var(--danger-fg)}
 .selc{flex:none;width:24px;height:24px;border-radius:50%;border:2px solid var(--muted,#8e8e93);display:inline-flex;align-items:center;justify-content:center;font-size:calc(15px * var(--ts,1));line-height:1;color:transparent;margin-right:10px}
 .row[aria-checked=true] .selc{background:var(--accent,#007AFF);border-color:var(--accent,#007AFF);color:#fff}
+.tabella{background:var(--card);border-radius:12px;padding:4px 14px;font-variant-numeric:tabular-nums}
+.trow{display:grid;grid-template-columns:minmax(0,1.7fr) 1fr 1fr 1fr;gap:6px;align-items:center;min-height:44px;border-bottom:.5px solid var(--sep);font-size:calc(14px * var(--ts,1))}
+.trow .v{overflow-wrap:anywhere;line-height:1.2;padding:6px 0}
+.trow .n{text-align:right;white-space:nowrap}
+.trow .over{color:var(--danger-fg);font-weight:700}
+.trow.th{min-height:34px;color:var(--sub);font-size:calc(11px * var(--ts,1));text-transform:uppercase;letter-spacing:.04em}
+.trow.figlia{padding-left:14px;color:var(--sub)}
+.trow.tot{font-weight:700;border-bottom:none;border-top:1.5px solid var(--sep)}
 .selbar[hidden]{display:none!important}
 .selbar{position:sticky;bottom:0;z-index:3;background:var(--card);padding:8px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .selbar .n{flex:1;min-width:90px;font-weight:600}
@@ -2740,20 +2748,12 @@ class AssistentePanel extends HTMLElement {
   /* "Spese per voce": per ogni voce nome, barra (speso su budget, o su mese scorso se non c'e' budget) e importi.
      Mese contro mese scorso, oppure dall'inizio dell'anno contro lo stesso tratto dell'anno scorso. */
   _tabellaSpese(conf, anno, bud, alterna, inCorso) {
-    const eur = (x) => Number(x || 0).toLocaleString("it-IT", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
+    const n0 = (x) => Number(x || 0).toLocaleString("it-IT", { maximumFractionDigits: 0 });
     const sopra = (r) => r.budget && r.cur > r.budget + 0.005;
-    const riga = (r, figlia) => {
-      const rif = r.budget || r.prec || 0;
-      const pc = rif ? Math.max(0, Math.min(100, (r.cur / rif) * 100)) : 0;
-      const sub = r.budget ? "Budget " + eur(r.budget) + " \u00B7 " + (sopra(r) ? "sforato di " + eur(r.cur - r.budget) : "restano " + eur(r.budget - r.cur))
-        : "Prima " + eur(r.prec);
-      const barra = h("div", { class: "bar" }, h("i", { style: "width:" + pc.toFixed(0) + "%" + (sopra(r) ? ";background:var(--danger-fg)" : "") }));
-      return h("div", { class: "row spesa" + (figlia ? " figlia" : ""), style: "flex-direction:column;align-items:stretch;gap:4px" },
-        h("div", { style: "display:flex;justify-content:space-between;gap:12px;align-items:baseline" },
-          h("span", { class: "tt", text: (r.figli && r.figli.length ? "\u203A " : "") + r.nome }),
-          h("span", { class: "imp", style: sopra(r) ? "color:var(--danger-fg)" : "", text: eur(r.cur) })),
-        rif ? barra : null, h("span", { class: "ss", text: sub }));
-    };
+    const num = (t, cls) => h("span", { class: "n" + (cls ? " " + cls : ""), text: t });
+    const riga = (r, figlia) => h("div", { class: "trow" + (figlia ? " figlia" : "") },
+      h("span", { class: "v", text: (r.figli && r.figli.length ? "\u203A " : "") + r.nome }),
+      num(n0(r.cur), sopra(r) ? "over" : ""), num(n0(r.prec)), num(r.budget ? n0(r.budget) : "\u2013"));
     const blocco = h("section", { class: "sec" });
     const periodo = h("div", { class: "seg", role: "group", "aria-label": "Periodo" },
       h("button", { class: "pill", "aria-pressed": anno ? "false" : "true", onclick: () => { if (anno) alterna(); } }, "Mese"),
@@ -2763,8 +2763,9 @@ class AssistentePanel extends HTMLElement {
     blocco.appendChild(h("div", { class: "kv", style: "padding:0 4px", text: anno
       ? "Da inizio anno (" + giornoMese(conf.cur.dal) + " \u2013 " + giornoMese(conf.cur.al) + "), contro lo stesso tratto dell'anno scorso"
       : "Dal " + giornoMese(conf.cur.dal) + " al " + giornoMese(conf.cur.al) + ", contro il mese scorso" }));
-    const lista = h("div", { class: "list" });
+    const lista = h("div", { class: "tabella", role: "table" });
     blocco.appendChild(lista);
+    lista.appendChild(h("div", { class: "trow th" }, h("span", { class: "v", text: "Voce" }), num(anno ? "Anno" : "Mese"), num("Prima"), num("Budget")));
     for (const r of conf.righe) {
       const el = riga(r, false);
       lista.appendChild(el);
@@ -2779,9 +2780,8 @@ class AssistentePanel extends HTMLElement {
       }
     }
     const t = conf.totale || {};
-    lista.appendChild(h("div", { class: "row", style: "justify-content:space-between" },
-      h("span", { class: "tt", style: "font-weight:700", text: "Totale" }),
-      h("span", { class: "imp", style: t.budget && t.cur > t.budget ? "color:var(--danger-fg)" : "", text: eur(t.cur) + (t.budget ? " su " + eur(t.budget) : "") })));
+    lista.appendChild(h("div", { class: "trow tot" }, h("span", { class: "v", text: "Totale" }),
+      num(n0(t.cur), t.budget && t.cur > t.budget ? "over" : ""), num(n0(t.prec)), num(t.budget ? n0(t.budget) : "\u2013")));
     if (bud && bud.n) blocco.appendChild(h("div", { class: "kv", style: "padding:0 4px", text: anno
       ? "Budget da inizio anno: limiti annuali divisi per 12 e moltiplicati per i mesi trascorsi. Tocca una voce con \u203A per le categorie."
       : "Budget: limiti annuali di Wallet divisi per 12 (" + bud.n + " budget). Tocca una voce con \u203A per le categorie." }));
@@ -4637,6 +4637,10 @@ class AssistentePanel extends HTMLElement {
       let ver = "";
       try { ver = new URL(import.meta.url).searchParams.get("v") || ""; } catch (e) { ver = ""; }
       b.appendChild(h("div", { class: "imp-foot", style: "text-align:center", text: "Versione del pannello " + (ver || "sconosciuta") }));
+      try {
+        const sc = W.screen || {}, st = !!(W.navigator && W.navigator.standalone);
+        b.appendChild(h("div", { class: "imp-foot", style: "text-align:center", text: "Schermo " + sc.width + "\u00D7" + sc.height + " \u00B7 finestra " + W.innerWidth + "\u00D7" + W.innerHeight + " \u00B7 app " + (st ? "installata" : "nel browser") }));
+      } catch (e) { /* ok */ }
       const gen = this._gen;
       this.call("mega_stato").then((d) => { if (gen === this._gen && d) rc._v.textContent = d.n ? d.n + (d.n === 1 ? " copia" : " copie") : "Nessuna"; }, () => {});
       return;
