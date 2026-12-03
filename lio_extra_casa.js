@@ -229,11 +229,11 @@ export function disegnaCasa(h, contenitore, call, opz) {
 
   function vuoto() {
     svuota(corpo); navBox.hidden = true;
-    corpo.appendChild(h("div", { class: "cs-vuoto" },
+    corpo.appendChild(h("div", { class: "cs-vuoto", role: "status" },
       h("div", { class: "cs-vuoto-ico" }, icona("luce")),
       h("p", { class: "cs-vuoto-t", text: "Nessun dispositivo in Casa" }),
-      h("p", { class: "cs-vuoto-s", text: "Abilita le entità da mostrare in Impostazioni › Casa." }),
-      typeof opz.onImpostazioni === "function" ? h("button", { type: "button", class: "cs-btn", text: "Apri Impostazioni", onclick: () => opz.onImpostazioni() }) : null));
+      h("p", { class: "cs-vuoto-s", text: "Abilita le entità da mostrare in Impostazioni › Casa, poi riprova." }),
+      h("button", { type: "button", class: "cs-btn", text: "Riprova", onclick: () => { dati = null; ricarica(); } })));
   }
 
   /* ---- Comandi con aggiornamento ottimistico ---- */
@@ -304,7 +304,7 @@ export function disegnaCasa(h, contenitore, call, opz) {
   /* ---- Caricamento ---- */
   async function ricarica() {
     mostraErrore("");
-    if (!dati) { svuota(corpo); corpo.appendChild(h("p", { class: "cs-msg", text: "Caricamento…" })); }
+    if (!dati) { svuota(corpo); corpo.appendChild(h("p", { class: "cs-msg", role: "status", text: "Caricamento…" })); }
     try {
       const r = await call("casa_home");
       dati = r && typeof r === "object" ? r : { vuota: true, stanze: [] };
@@ -312,7 +312,8 @@ export function disegnaCasa(h, contenitore, call, opz) {
     } catch (err) {
       if (!dati) {
         svuota(corpo);
-        corpo.appendChild(h("div", { class: "cs-vuoto" }, h("p", { class: "cs-vuoto-t", text: "Casa non raggiungibile" }),
+        corpo.appendChild(h("div", { class: "cs-vuoto" }, h("p", { class: "cs-vuoto-t", role: "alert", text: "Casa non raggiungibile" }),
+          h("p", { class: "cs-vuoto-s", text: "Controlla la connessione e riprova." }),
           h("button", { type: "button", class: "cs-btn", text: "Riprova", onclick: ricarica })));
       } else mostraErrore("Aggiornamento non riuscito.");
       return;
@@ -331,39 +332,40 @@ export const CSS_CASA = `
 .cs-testa{padding:8px 0 4px}
 .cs-corpo{padding-bottom:88px}
 .cs-titolo{margin:0;font-size:calc(34px * var(--ts,1));line-height:1.15;font-weight:800;letter-spacing:-.025em}
-.cs-err{margin:8px 0;padding:10px 12px;border-radius:12px;background:var(--danger-bg,#3B1F1C);color:var(--danger-fg,#FF8A7D);font-size:calc(14px * var(--ts,1))}
-.cs-segwrap{overflow-x:auto;overflow-y:hidden;padding:6px 0;margin:4px -16px 6px;padding-left:16px;padding-right:16px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.cs-err{margin:8px 0;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--danger-fg) 14%,var(--card));color:var(--danger-fg);font-size:calc(14px * var(--ts,1))}
+.cs-segwrap{overflow-x:auto;overflow-y:hidden;padding:6px 16px;margin:4px -16px 6px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
 .cs-segwrap::-webkit-scrollbar{display:none}
-.cs-seg{display:inline-flex;flex-wrap:nowrap;gap:0;height:32px;padding:2px;border-radius:9px;background:var(--field,#1F2D2B);min-width:min-content}
-.cs-segb{position:relative;flex:0 0 auto;height:28px;min-width:64px;padding:0 14px;border:0;border-radius:7px;background:transparent;color:var(--text);font-size:calc(13px * var(--ts,1));font-weight:500;line-height:28px;white-space:nowrap}
+.cs-seg{display:inline-flex;flex-wrap:nowrap;gap:0;height:32px;padding:2px;border-radius:9px;background:color-mix(in srgb,var(--sub) 20%,var(--bg));min-width:min-content}
+.cs-segb{position:relative;flex:0 0 auto;height:28px;min-width:64px;padding:0 14px;border:0;border-radius:7px;background:transparent;color:var(--text);font:inherit;font-size:calc(13px * var(--ts,1));font-weight:500;line-height:28px;white-space:nowrap}
 .cs-segb::before{content:"";position:absolute;left:0;right:0;top:-8px;bottom:-8px}
-.cs-segb.on{background:var(--card);color:var(--text);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.cs-segb.on{background:var(--card);color:var(--text);font-weight:600;box-shadow:0 0 0 .5px var(--sep)}
 .cs-stanza{margin:18px 0 10px;font-size:calc(20px * var(--ts,1));font-weight:700;letter-spacing:-.01em}
 .cs-griglia{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.cs-tessera{--t-fg:#E8F0EE;--t-sub:#9DB0AC;display:flex;flex-direction:column;justify-content:space-between;min-height:108px;padding:10px 12px 12px;border-radius:20px;background:#1D2928;color:var(--t-fg);-webkit-touch-callout:none}
-.cs-tessera.on{--t-fg:#2B2006;--t-sub:#6B5420;background:#FFE3A3}
-.cs-tessera.lettura,.cs-tessera.lettura.on{--t-fg:#E8F0EE;--t-sub:#9DB0AC;background:#18221F}
+.cs-tessera{--t-fg:var(--text);--t-sub:var(--sub);display:flex;flex-direction:column;justify-content:space-between;min-height:108px;padding:10px 12px 12px;border-radius:20px;background:color-mix(in srgb,var(--sub) 16%,var(--bg));color:var(--t-fg);-webkit-touch-callout:none}
+.cs-tessera.on{background:var(--card);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--accent) 45%,transparent)}
+.cs-tessera.lettura,.cs-tessera.lettura.on{background:color-mix(in srgb,var(--sub) 10%,var(--bg));box-shadow:none}
 .cs-tessera.occ{opacity:.7}
 .cs-tessera button{border:0;background:transparent;color:inherit;text-align:left;padding:0;margin:0;font:inherit;-webkit-tap-highlight-color:transparent}
-.cs-ico{display:flex;align-items:center;justify-content:flex-start;min-width:44px;min-height:44px;width:44px;height:44px;color:var(--t-fg)}
-.cs-tessera.on .cs-ico{color:#B26A00}
-.cs-tessera.lettura.on .cs-ico{color:#FFB866}
+.cs-ico{display:flex;align-items:center;justify-content:flex-start;min-width:44px;min-height:44px;width:44px;height:44px;color:var(--sub)}
+.cs-tessera.on .cs-ico{color:var(--accent)}
 .cs-testi{display:flex;flex-direction:column;gap:2px;min-height:44px;justify-content:flex-end;width:100%}
 .cs-nome{font-size:calc(15px * var(--ts,1));font-weight:600;line-height:1.2;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .cs-stato{font-size:calc(13px * var(--ts,1));color:var(--t-sub)}
+.cs-tessera.on .cs-stato{color:var(--tint-fg)}
 .cs-vuoto{text-align:center;padding:48px 16px}
 .cs-vuoto-ico{display:inline-flex;color:var(--accent);margin-bottom:8px}
 .cs-vuoto-t{margin:0 0 6px;font-size:calc(18px * var(--ts,1));font-weight:700}
 .cs-vuoto-s,.cs-msg{margin:0 0 16px;color:var(--sub);font-size:calc(15px * var(--ts,1))}
-.cs-btn{display:block;width:100%;min-height:48px;margin:8px 0 0;border:0;border-radius:14px;background:var(--accent);color:var(--on-accent);font-size:calc(16px * var(--ts,1));font-weight:700}
+.cs-msg{text-align:center;padding:48px 16px}
+.cs-btn{display:block;width:100%;min-height:48px;margin:8px 0 0;border:0;border-radius:14px;background:var(--accent);color:var(--card);font:inherit;font-size:calc(16px * var(--ts,1));font-weight:700}
 .cs-btn.sec{background:var(--tint-bg);color:var(--tint-fg)}
 .cs-vuoto .cs-btn{display:inline-block;width:auto;padding:0 22px}
-.cs-vela{position:fixed;inset:0;background:var(--overlay,rgba(0,0,0,.6));z-index:20}
-.cs-foglio{position:fixed;left:0;right:0;bottom:0;z-index:21;padding:8px 20px calc(20px + env(safe-area-inset-bottom,0px));border-radius:22px 22px 0 0;background:var(--card);color:var(--text);max-width:560px;margin:0 auto}
+.cs-vela{position:fixed;inset:0;background:color-mix(in srgb,var(--bg) 65%,transparent);z-index:20}
+.cs-foglio{position:fixed;left:0;right:0;bottom:0;z-index:21;padding:8px 20px calc(20px + env(safe-area-inset-bottom,0px));border-radius:22px 22px 0 0;background:var(--card);color:var(--text);max-width:560px;margin:0 auto;box-shadow:0 0 0 .5px var(--sep)}
 .cs-maniglia{width:40px;height:5px;border-radius:3px;background:var(--sep);margin:0 auto 14px}
 .cs-f-testa{display:flex;align-items:center;gap:12px;margin-bottom:12px}
-.cs-f-ico{display:inline-flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:14px;background:#1D2928;color:#E8F0EE}
-.cs-f-ico.on{background:#FFE3A3;color:#B26A00}
+.cs-f-ico{display:inline-flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:14px;background:color-mix(in srgb,var(--sub) 16%,var(--bg));color:var(--sub)}
+.cs-f-ico.on{background:var(--tint-bg);color:var(--accent)}
 .cs-f-nome{font-size:calc(18px * var(--ts,1));font-weight:700}
 .cs-f-stato{font-size:calc(14px * var(--ts,1));color:var(--sub)}
 .cs-f-testo{margin:4px 0 8px;font-size:calc(16px * var(--ts,1));line-height:1.4}

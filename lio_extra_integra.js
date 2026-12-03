@@ -22,6 +22,13 @@ export const disegnaCasa = CASA ? CASA.disegnaCasa : null;
 export function integra(p, W) {
   if (!W.location) return;   // senza browser vero (test) non parte nulla
   if (DIN) prova(() => DIN.installa(p, W));
+  /* Rifiniture stile iOS: ogni modulo porta il suo CSS (in un <style> dedicato) e, se serve, un installa(). */
+  for (const n of ["lio_extra_hig_soldi_oggi.js", "lio_extra_hig_impostazioni.js", "lio_extra_hig_titoli.js"]) {
+    import("./" + n + sfx).then((m) => {
+      if (m.CSS) { const st = document.createElement("style"); st.textContent = m.CSS; p.shadowRoot.appendChild(st); }
+      if (m.installa) prova(() => m.installa(p, W));
+    }).catch(() => {});
+  }
   if (AGG) prova(() => {
     AGG.applicaDimensioneTesto(p, AGG.leggiDimensioneTesto(W.localStorage), () => p._scalaTesto());
     p._agg = AGG.creaAggiornatore({ doc: document, host: p.shadowRoot, url: new URL("versione.json", import.meta.url).href,
