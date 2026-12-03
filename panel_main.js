@@ -424,7 +424,7 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;text-decorat
 .sheet.chatsheet .ch-h .link{justify-self:end;font-weight:600;min-height:36px}
 .sheet.chatsheet .ch-h .icon-btn{width:36px;height:36px;justify-self:start;background:var(--chip);color:var(--sub)}
 .app{position:relative}
-@media (max-width:899px){:host([data-pwa]) .lio-fab{bottom:calc(68px + max(8px,calc(env(safe-area-inset-bottom,0px) - 12px)) + 14px)}}
+@media (max-width:899px){:host([data-pwa]) .lio-fab{bottom:calc(68px + max(28px,calc(env(safe-area-inset-bottom,0px) + 4px)) + 14px)}}
 .lio-fab{display:none!important;position:absolute;right:16px;bottom:calc(76px + var(--gap,0px) + 8px + 14px);z-index:5;width:60px;height:60px;border-radius:30px;border:none;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(0,0,0,.35);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation;transition:transform .12s}
 .lio-fab.premuto{transform:scale(1.18)}
 .scroll{padding-bottom:156px}
@@ -571,12 +571,12 @@ h2{font-size:calc(20px * var(--ts,1));font-weight:700}
 .chip-b{border-radius:8px;min-height:32px}
 /* barra delle schede: galleggiante a pillola, voce attiva evidenziata (stile Volley Coach, colori Lio) */
 @media (max-width:899px){
-.tabbar{width:calc(100% - 44px);max-width:460px;margin:0 auto max(8px,calc(env(safe-area-inset-bottom,0px) - 12px));border:.5px solid var(--tabsep);border-radius:32px;box-shadow:0 8px 28px rgba(0,0,0,.4);gap:4px;
+.tabbar{width:calc(100% - 44px);max-width:460px;margin:0 auto max(28px,calc(env(safe-area-inset-bottom,0px) + 4px));border:.5px solid var(--tabsep);border-radius:32px;box-shadow:0 8px 28px rgba(0,0,0,.4);gap:4px;
   padding:6px;background:var(--tabbar);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px)}
 .tab{min-height:48px;border-radius:26px;background:none;font-size:calc(11px * var(--ts,1));font-weight:500;gap:2px}
 .tab[aria-current="page"]{color:var(--accent);font-weight:600;background:var(--bg)}
-.lio-fab,:host([data-pwa]) .lio-fab{bottom:calc(68px + max(8px,calc(env(safe-area-inset-bottom,0px) - 12px)) + 14px);right:16px;width:56px;height:56px;border-radius:28px}
-:host([data-pwa]) .tabbar{margin:0 auto max(8px,calc(env(safe-area-inset-bottom,0px) - 12px))}
+.lio-fab,:host([data-pwa]) .lio-fab{bottom:calc(68px + max(28px,calc(env(safe-area-inset-bottom,0px) + 4px)) + 14px);right:16px;width:56px;height:56px;border-radius:28px}
+:host([data-pwa]) .tabbar{margin:0 auto max(28px,calc(env(safe-area-inset-bottom,0px) + 4px))}
 .seg .pill,.pills .pill,.posta .pill{min-height:44px}
 .posta .seg .pill{padding:0 7px;font-size:calc(12px * var(--ts,1));flex:1 1 auto}
 .page{padding-bottom:88px}
