@@ -192,18 +192,18 @@ function conX(campo, dopo) {
 const VERSIONE_APP = "2026-12-02 08:45 \u00B7 grafico";
 const CSS = `
 :host{display:block;height:100vh;height:100dvh;overflow:hidden;
-  --bg:#F2F6F5;--card:#FFFFFF;--text:#14201E;--sub:#566662;--accent:#0F6E64;--sep:#E6EDEB;--on-accent:#FFFFFF;--tile-fg:#0B1211;
+  --bg:#F2F2F7;--card:#FFFFFF;--text:#000000;--sub:#6C6C70;--accent:#0F6E64;--sep:#D1D1D6;--on-accent:#FFFFFF;--tile-fg:#0B1211;
   --tint-bg:#E1F0ED;--tint-fg:#0B5750;--warn-bg:#FBEBD5;--warn-fg:#8A4A06;
   --danger-bg:#FBE9E7;--danger-fg:#A52A1E;--ok-bg:#E3F3E7;--ok-fg:#1B6B34;
   --bme:#0F6E64;--bai:#FFFFFF;
-  --chip:#E6EDEB;--chip-fg:#33413E;--field:#EAF0EE;--overlay:rgba(0,0,0,.4);--tabbar:#FFFFFF;--tabsep:#D3DDDA;
-  font-family:Inter,-apple-system,"SF Pro Text",system-ui,sans-serif;color:var(--text)}
+  --chip:#E9E9EB;--chip-fg:#1C1C1E;--field:#E3E3E8;--overlay:rgba(0,0,0,.4);--tabbar:rgba(249,249,249,.94);--tabsep:#C6C6C8;
+  font-family:-apple-system,"SF Pro Text","SF Pro",system-ui,Inter,sans-serif;color:var(--text);-webkit-font-smoothing:antialiased}
 @media (prefers-color-scheme: dark){:host{
-  --bg:#0E1413;--card:#162120;--text:#F1F5F4;--sub:#9DB0AC;--accent:#4FB8A8;--sep:#243230;--on-accent:#06201C;
+  --bg:#000000;--card:#1C1C1E;--text:#FFFFFF;--sub:#8E8E93;--accent:#4FB8A8;--sep:#38383A;--on-accent:#06201C;
   --tint-bg:#14332E;--tint-fg:#8ADCCD;--warn-bg:#3A2A12;--warn-fg:#FFB866;
   --danger-bg:#3B1F1C;--danger-fg:#FF8A7D;--ok-bg:#16301F;--ok-fg:#7BD99A;
-  --bme:#0F6E64;--bai:#1F2D2B;
-  --chip:#1F2D2B;--chip-fg:#D2E0DD;--field:#1F2D2B;--overlay:rgba(0,0,0,.6);--tabbar:#162120;--tabsep:#2A3836}}
+  --bme:#0F6E64;--bai:#2C2C2E;
+  --chip:#2C2C2E;--chip-fg:#F2F2F7;--field:#2C2C2E;--overlay:rgba(0,0,0,.6);--tabbar:rgba(29,29,31,.94);--tabsep:#38383A}}
 @media (max-width:870px){:host{position:fixed;inset:0;height:auto}}
 *{box-sizing:border-box}
 button,input,textarea{font-family:inherit;font-size:inherit;color:inherit}
@@ -531,6 +531,53 @@ h1{font-size:calc(34px * var(--ts,1));line-height:40px;font-weight:700;letter-sp
 .conta div{border-radius:18px}
 `;
 
+const CSS_IOS = `
+/* --- Aspetto iPhone: un solo linguaggio per tutte le schermate --- */
+h1{font-size:calc(34px * var(--ts,1));line-height:41px;font-weight:700;letter-spacing:.2px}
+h2{font-size:calc(20px * var(--ts,1));font-weight:700}
+.head{padding:4px 0 2px}
+.eyebrow{font-size:calc(13px * var(--ts,1));font-weight:400;letter-spacing:0;text-transform:uppercase;color:var(--sub)}
+.sec>.eyebrow,.sec-h .eyebrow{padding:0 16px}
+.list,.card,.adesso,.drow{border-radius:12px}
+.card,.adesso{padding:16px}
+.list .row,.imp-row{min-height:52px;padding:10px 16px}
+.row{border-bottom:.5px solid var(--sep)}
+.list .row .tt{font-size:calc(17px * var(--ts,1));line-height:22px;font-weight:400}
+.list .row .ss{font-size:calc(15px * var(--ts,1));line-height:20px}
+.row .imp,.row .chev{color:var(--sub);font-weight:400}
+.tile{width:30px;height:30px;border-radius:7px}
+.tile svg{width:18px;height:18px}
+.icon-btn{background:transparent;color:var(--accent);width:44px;height:44px}
+.btn{border-radius:12px;min-height:50px;font-size:calc(17px * var(--ts,1));font-weight:600}
+.btn.plain{border:none;background:var(--field);color:var(--accent)}
+.btn.danger{color:var(--danger-fg)}
+.drow .btn,.row .btn{min-height:36px;border-radius:18px;font-size:calc(15px * var(--ts,1));padding:0 14px}
+.page{gap:20px;padding:8px 16px 24px}
+.scroll{padding-bottom:128px}
+/* filtri: controllo segmentato, non pulsanti-pillola */
+.seg,.pills,.posta .seg{display:flex;flex-wrap:nowrap;gap:0;background:var(--field);border-radius:9px;padding:2px;margin:0;overflow-x:auto;scrollbar-width:none}
+.seg::-webkit-scrollbar,.pills::-webkit-scrollbar{display:none}
+.seg .pill,.pills .pill,.posta .pill{flex:1 0 auto;min-height:30px;padding:0 12px;border-radius:7px;background:transparent;color:var(--text);font-size:calc(13px * var(--ts,1));font-weight:500;box-shadow:none}
+.seg .pill[aria-pressed="true"],.pills .pill[aria-pressed="true"],.posta .pill[aria-pressed="true"]{background:var(--card);color:var(--text);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.chip-b{border-radius:8px;min-height:32px}
+/* barra delle schede: larga, ancorata in basso, come le app di iPhone */
+@media (max-width:899px){
+.tabbar{width:100%;max-width:none;margin:0;border:none;border-top:.5px solid var(--tabsep);border-radius:0;box-shadow:none;gap:0;
+  padding:6px 8px calc(env(safe-area-inset-bottom,0px) + 4px);background:var(--tabbar);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px)}
+.tab{min-height:48px;border-radius:0;background:none!important;font-size:calc(10px * var(--ts,1));font-weight:500;gap:3px}
+.tab[aria-current="page"]{color:var(--accent);font-weight:600}
+.lio-fab,:host([data-pwa]) .lio-fab{bottom:calc(64px + env(safe-area-inset-bottom,0px) + 14px);right:16px;width:56px;height:56px;border-radius:28px}
+:host([data-pwa]) .tabbar{margin:0}
+}
+.back{font-size:calc(17px * var(--ts,1))}
+.sheet{border-radius:14px 14px 0 0}
+/* niente ritaglio/isolamento sulle liste lunghe: su iPhone lasciava una fascia che copriva il testo durante lo scorrimento */
+.list{overflow:visible!important;isolation:auto!important;contain:none}
+.list>.row:first-child,.list>.imp-row:first-child{border-radius:12px 12px 0 0}
+.list>.row:last-child,.list>.imp-row:last-child{border-radius:0 0 12px 12px;border-bottom:none}
+.list>.row:only-child,.list>.imp-row:only-child{border-radius:12px}
+`;
+
 /* ---- Pannello --------------------------------------------------------- */
 const TIPI_RISPOSTA = { conferma: "Conferma", rifiuto: "Rifiuto", richiesta_informazioni: "Richiesta informazioni",
   ringraziamento: "Ringraziamento", sollecito: "Sollecito", risposta_informativa: "Risposta informativa" };
@@ -696,7 +743,7 @@ class AssistentePanel extends HTMLElement {
       } catch (e) { /* niente */ }
     }
     const style = document.createElement("style");
-    style.textContent = CSS + (EXTRA ? EXTRA.CSS_INTEGRA : "");
+    style.textContent = CSS + CSS_IOS + (EXTRA ? EXTRA.CSS_INTEGRA : "");
     this._content = h("div", { class: "scroll", role: "main" });
     this._tabbar = h("nav", { class: "tabbar", "aria-label": "Schede" });
     this._overlay = h("div");
@@ -898,7 +945,7 @@ class AssistentePanel extends HTMLElement {
       const attivo = !this._showSettings && !this._detailId && this._tab === id;
       this._tabbar.appendChild(h("button", {
         class: "tab", "aria-label": nome, "aria-current": attivo ? "page" : null,
-        onclick: () => { this._showSettings = false; this._detailId = null; if (id === "posta") this._postaElenco = false; this._go(id); },
+        onclick: () => { this._showSettings = false; this._showCasa = false; this._detailId = null; if (id === "posta") this._postaElenco = false; this._go(id); },
       }, icon(id), nome));
     }
   }
@@ -913,6 +960,7 @@ class AssistentePanel extends HTMLElement {
     clear(this._content);
     this._content.scrollTop = scroll0;
     if (morbido && scroll0) for (const ms of [60, 200, 500, 1000]) setTimeout(() => { if (this._content && this._tab === tab) this._content.scrollTop = scroll0; }, ms);
+    if (this._showCasa && !this._showSettings) return this._viewCasa();
     if (this._showSettings && this._showRegistro) return this._viewRegistro();
     if (this._showSettings) return this._viewImpostazioni();
     this._detPane = null;
@@ -981,7 +1029,7 @@ class AssistentePanel extends HTMLElement {
     const imp = conImpostazioni ? h("button", { class: "icon-btn", "aria-label": "Impostazioni", onclick: () => this._apriImpostazioni() }, icon("impostazioni", 22)) : null;
     const voce = conVoce ? h("button", { class: "icon-btn", "aria-label": "Parla all'assistente", onclick: () => this._apriChiedi({ ascolta: true }) }, icon("microfono", 22)) : null;
     const foto = conImpostazioni ? h("button", { class: "icon-btn", "aria-label": "Fotografa un documento", onclick: () => this._apriDocumento() }, icon("fotocamera", 22)) : null;
-    const bottoni = [foto, voce, imp].filter(Boolean);
+    const bottoni = [imp].filter(Boolean);   // microfono e fotocamera stanno nel foglio del pulsante tondo
     return h("header", { class: "head" },
       h("div", { class: "t" }, eyebrow ? h("div", { class: "eyebrow", text: eyebrow }) : null, h("h1", { text: titolo })),
       bottoni.length > 1 ? h("div", { style: "display:flex;gap:8px" }, ...bottoni) : (bottoni[0] || null));
@@ -1170,10 +1218,13 @@ class AssistentePanel extends HTMLElement {
   /* Riga semplice: titolo, riga sotto e un valore a destra. */
   /* ico: [nome icona, colore] -> quadratino colorato a sinistra; senza testo a destra compare la freccia. */
   _rigaVoce(titolo, sotto, destra, onclick, dataId, ico) {
-    return h("button", { class: "row", "data-id": dataId !== undefined && dataId !== null ? String(dataId) : null, onclick },
+    const ss = h("span", { class: "ss", text: sotto || "" });
+    const r = h("button", { class: "row", "data-id": dataId !== undefined && dataId !== null ? String(dataId) : null, onclick },
       ico ? h("span", { class: "tile", style: "--c:" + ico[1], "aria-hidden": "true" }, icon(ico[0], 22)) : null,
-      h("span", { class: "m" }, h("span", { class: "tt", text: titolo }), sotto ? h("span", { class: "ss", text: sotto }) : null),
+      h("span", { class: "m" }, h("span", { class: "tt", text: titolo }), sotto || ico ? ss : null),
       destra ? h("span", { class: "imp", text: destra }) : h("span", { class: "chev", "aria-hidden": "true" }, icon("freccia", 18)));
+    r._ss = ss;
+    return r;
   }
 
   /* L'ultima riga di una lista non ha il filetto sotto, anche quando le righe arrivano a pezzi. */
@@ -1292,27 +1343,37 @@ class AssistentePanel extends HTMLElement {
   }
 
   /* Casa: tre azioni sicure dai comandi gia' consentiti, piu' "Altro" che apre Lio. Se la casa non e' configurata, solo "Altro". */
+  /* Casa: una voce in Oggi che apre la schermata (stile app Casa). Se Lio non ha il permesso di vedere nulla, la voce resta ma invita a Impostazioni. */
   _casaOggi(box) {
     const gen = this._gen;
-    const riga = h("div", { class: "chips", role: "group", "aria-label": "Casa" });
-    const altro = h("button", { class: "pill", onclick: () => this._apriChiedi() }, "Altro");
-    riga.appendChild(altro);
-    box.appendChild(h("div", { class: "eyebrow", text: "Casa" }));
-    box.appendChild(riga);
+    const riga = this._rigaVoce("Casa", "Luci, tapparelle, clima", "", () => this._apriCasa(), null, ["casa", "#FFB340"]);
+    box.appendChild(h("div", { class: "list" }, riga));
     this.call("lio_casa_rapido").then((r) => {
-      if (gen !== this._gen || !r || r.vuota) return;
-      clear(riga);
-      for (const x of (r.azioni || []).slice(0, 3)) {
-        const bt = h("button", { class: "pill", "aria-label": x.etichetta }, x.etichetta);
-        bt.addEventListener("click", () => {
-          bt.disabled = true;
-          this.call("chat", { text: x.testo }).then((res) => this._toast((res && res.testo) || "Fatto."), () => this._toast("Non ci riesco adesso. Riprova."))
-            .then(() => { bt.disabled = false; });
-        });
-        riga.appendChild(bt);
+      if (gen !== this._gen || !r) return;
+      if (r.vuota) { riga._ss.textContent = "Scegli cosa può vedere Lio"; return; }
+      const ri = r.riepilogo;
+      const ss = riga._ss;
+      if (ss && ri && typeof ri === "object") {
+        const pezzi = [];
+        const nl = Number(ri.n_luci_accese || 0);
+        pezzi.push(nl ? nl + (nl === 1 ? " luce accesa" : " luci accese") : "Luci spente");
+        const t0 = (ri.temperature || [])[0];
+        if (t0 && Number.isFinite(Number(t0.valore))) pezzi.push(String(Math.round(Number(t0.valore) * 10) / 10).replace(".", ",") + " " + (t0.unita || "°C"));
+        ss.textContent = pezzi.join(" · ");
       }
-      riga.appendChild(altro);
     }, () => {});
+  }
+
+  _apriCasa() { this._showCasa = true; this._showSettings = false; this._detailId = null; this._go(this._tab); }
+
+  _viewCasa() {
+    const box = h("div", { class: "page" });
+    this._content.appendChild(box);
+    box.appendChild(h("button", { class: "back", "aria-label": "Torna a Oggi", onclick: () => { this._showCasa = false; this._go("oggi"); } }, icon("indietro", 22), "Oggi"));
+    const corpo = h("div", { class: "casa-corpo" });
+    box.appendChild(corpo);
+    if (EXTRA && EXTRA.disegnaCasa) EXTRA.disegnaCasa(h, corpo, (c, a) => this.call(c, a), { onImpostazioni: () => { this._showCasa = false; this._impSez = "casa"; this._go("impostazioni"); } });
+    else corpo.appendChild(this._msg("La schermata Casa non è disponibile.", true));
   }
 
   _foglioAttivita() {
@@ -2634,28 +2695,37 @@ class AssistentePanel extends HTMLElement {
       tipo, prezzo, quota, h("div", { class: "btn-row" }, vai), esito));
   }
 
-  /* Tabella "Spese per voce": mese contro mese scorso, oppure dall'inizio dell'anno contro lo stesso tratto dell'anno scorso. */
+  /* "Spese per voce": per ogni voce nome, barra (speso su budget, o su mese scorso se non c'e' budget) e importi.
+     Mese contro mese scorso, oppure dall'inizio dell'anno contro lo stesso tratto dell'anno scorso. */
   _tabellaSpese(conf, anno, bud, alterna, inCorso) {
-    const n0 = (x) => Number(x || 0).toLocaleString("it-IT", { maximumFractionDigits: 0 });
-    const griglia = "display:grid;grid-template-columns:minmax(0,1.6fr) 1fr 1fr 1fr;gap:4px 8px;align-items:baseline;padding:6px 0;border-top:1px solid rgba(255,255,255,.08);font-size:.85em;";
-    const num = (t, stile) => h("span", { style: "text-align:right;white-space:nowrap;" + (stile || ""), text: t });
+    const eur = (x) => Number(x || 0).toLocaleString("it-IT", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
     const sopra = (r) => r.budget && r.cur > r.budget + 0.005;
-    const riga = (r, figlia) => h("div", { style: griglia + (figlia ? "padding-left:14px;opacity:.8;" : "") },
-      h("span", { style: "overflow:hidden;text-overflow:ellipsis;white-space:nowrap", text: (r.figli && r.figli.length ? "\u203A " : "") + r.nome }),
-      num(n0(r.cur), sopra(r) ? "color:#e57373;font-weight:600" : ""), num(n0(r.prec)), num(r.budget ? n0(r.budget) : "\u2013"));
-    const tab = h("div", { class: "card", style: "padding:12px" });
-    const alterna_b = h("button", { class: "chip-b", "aria-pressed": anno ? "true" : "false", "aria-label": "Mostra i dati dall'inizio dell'anno",
-      style: "min-height:30px;padding:0 10px;font-size:.8em", onclick: alterna }, inCorso ? "Carico\u2026" : "Da inizio anno");
-    tab.appendChild(h("div", { style: "display:flex;align-items:center;justify-content:space-between;gap:8px" },
-      h("div", { class: "lbl", text: "Spese per voce" }), alterna_b));
-    tab.appendChild(h("div", { class: "kv", text: anno
-      ? "Da inizio anno (" + giornoMese(conf.cur.dal) + " \u2013 " + giornoMese(conf.cur.al) + ") \u00B7 Anno scorso, stesso tratto \u00B7 in euro"
-      : "In corso " + giornoMese(conf.cur.dal) + " \u2013 " + giornoMese(conf.cur.al) + " \u00B7 Scorso " + giornoMese(conf.prec.dal) + " \u2013 " + giornoMese(conf.prec.al) + " \u00B7 in euro, arrotondati" }));
-    tab.appendChild(h("div", { style: griglia + "border-top:none;opacity:.7;font-size:.75em;text-transform:uppercase;letter-spacing:.04em" },
-      h("span", { text: "Voce" }), num(anno ? "Anno" : "In corso"), num(anno ? "Scorso" : "Scorso"), num(anno ? "Budget YTD" : "Budget")));
+    const riga = (r, figlia) => {
+      const rif = r.budget || r.prec || 0;
+      const pc = rif ? Math.max(0, Math.min(100, (r.cur / rif) * 100)) : 0;
+      const sub = r.budget ? "Budget " + eur(r.budget) + " \u00B7 " + (sopra(r) ? "sforato di " + eur(r.cur - r.budget) : "restano " + eur(r.budget - r.cur))
+        : "Prima " + eur(r.prec);
+      const barra = h("div", { class: "bar" }, h("i", { style: "width:" + pc.toFixed(0) + "%" + (sopra(r) ? ";background:var(--danger-fg)" : "") }));
+      return h("div", { class: "row spesa" + (figlia ? " figlia" : ""), style: "flex-direction:column;align-items:stretch;gap:4px" },
+        h("div", { style: "display:flex;justify-content:space-between;gap:12px;align-items:baseline" },
+          h("span", { class: "tt", text: (r.figli && r.figli.length ? "\u203A " : "") + r.nome }),
+          h("span", { class: "imp", style: sopra(r) ? "color:var(--danger-fg)" : "", text: eur(r.cur) })),
+        rif ? barra : null, h("span", { class: "ss", text: sub }));
+    };
+    const blocco = h("section", { class: "sec" });
+    const periodo = h("div", { class: "seg", role: "group", "aria-label": "Periodo" },
+      h("button", { class: "pill", "aria-pressed": anno ? "false" : "true", onclick: () => { if (anno) alterna(); } }, "Mese"),
+      h("button", { class: "pill", "aria-pressed": anno ? "true" : "false", onclick: () => { if (!anno) alterna(); } }, inCorso ? "Carico\u2026" : "Da inizio anno"));
+    blocco.appendChild(h("div", { class: "eyebrow", text: "Spese per voce" }));
+    blocco.appendChild(periodo);
+    blocco.appendChild(h("div", { class: "kv", style: "padding:0 4px", text: anno
+      ? "Da inizio anno (" + giornoMese(conf.cur.dal) + " \u2013 " + giornoMese(conf.cur.al) + "), contro lo stesso tratto dell'anno scorso"
+      : "Dal " + giornoMese(conf.cur.dal) + " al " + giornoMese(conf.cur.al) + ", contro il mese scorso" }));
+    const lista = h("div", { class: "list" });
+    blocco.appendChild(lista);
     for (const r of conf.righe) {
       const el = riga(r, false);
-      tab.appendChild(el);
+      lista.appendChild(el);
       if (r.figli && r.figli.length) {
         const sotto = h("div", {}, r.figli.map((f) => riga({ nome: f.nome, cur: f.cur, prec: f.prec, budget: null, figli: [] }, true)));
         sotto.hidden = true;
@@ -2663,16 +2733,17 @@ class AssistentePanel extends HTMLElement {
         el.setAttribute("role", "button");
         el.setAttribute("aria-label", "Mostra il dettaglio di " + r.nome);
         el.addEventListener("click", () => { sotto.hidden = !sotto.hidden; });
-        tab.appendChild(sotto);
+        lista.appendChild(sotto);
       }
     }
     const t = conf.totale || {};
-    tab.appendChild(h("div", { style: griglia + "font-weight:700;border-top:2px solid rgba(255,255,255,.2)" },
-      h("span", { text: "Totale" }), num(n0(t.cur), t.budget && t.cur > t.budget ? "color:#e57373" : ""), num(n0(t.prec)), num(t.budget ? n0(t.budget) : "\u2013")));
-    if (bud && bud.n) tab.appendChild(h("div", { class: "kv", text: anno
-      ? "Budget YTD = limiti annuali dei tuoi budget divisi per 12 e moltiplicati per i mesi trascorsi (" + (conf.mesi || "") + "). Tocca una voce con \u203A per le categorie."
-      : "Budget = limiti annuali dei tuoi budget di Wallet divisi per 12 (" + bud.n + " budget). Tocca una voce con \u203A per vedere le categorie." }));
-    return tab;
+    lista.appendChild(h("div", { class: "row", style: "justify-content:space-between" },
+      h("span", { class: "tt", style: "font-weight:700", text: "Totale" }),
+      h("span", { class: "imp", style: t.budget && t.cur > t.budget ? "color:var(--danger-fg)" : "", text: eur(t.cur) + (t.budget ? " su " + eur(t.budget) : "") })));
+    if (bud && bud.n) blocco.appendChild(h("div", { class: "kv", style: "padding:0 4px", text: anno
+      ? "Budget da inizio anno: limiti annuali divisi per 12 e moltiplicati per i mesi trascorsi. Tocca una voce con \u203A per le categorie."
+      : "Budget: limiti annuali di Wallet divisi per 12 (" + bud.n + " budget). Tocca una voce con \u203A per le categorie." }));
+    return blocco;
   }
 
   /* -- Dettaglio pratica ------------------------------------------------ */
