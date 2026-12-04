@@ -424,7 +424,7 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;text-decorat
 .sheet.chatsheet .ch-h .link{justify-self:end;font-weight:600;min-height:36px}
 .sheet.chatsheet .ch-h .icon-btn{width:36px;height:36px;justify-self:start;background:var(--chip);color:var(--sub)}
 .app{position:relative}
-@media (max-width:899px){:host([data-pwa]) .lio-fab{bottom:calc(68px + max(28px,calc(env(safe-area-inset-bottom,0px) + 4px)) + 14px)}}
+@media (max-width:899px){:host([data-pwa]) .lio-fab{bottom:calc(68px + max(4px,calc(env(safe-area-inset-bottom,0px) - 26px)) + 14px)}}
 .lio-fab{display:none!important;position:absolute;right:16px;bottom:calc(76px + var(--gap,0px) + 8px + 14px);z-index:5;width:60px;height:60px;border-radius:30px;border:none;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(0,0,0,.35);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation;transition:transform .12s}
 .lio-fab.premuto{transform:scale(1.18)}
 .scroll{padding-bottom:156px}
@@ -571,12 +571,12 @@ h2{font-size:calc(20px * var(--ts,1));font-weight:700}
 .chip-b{border-radius:8px;min-height:32px}
 /* barra delle schede: galleggiante a pillola, voce attiva evidenziata (stile Volley Coach, colori Lio) */
 @media (max-width:899px){
-.tabbar{width:calc(100% - 44px);max-width:460px;margin:0 auto max(28px,calc(env(safe-area-inset-bottom,0px) + 4px));border:.5px solid var(--tabsep);border-radius:32px;box-shadow:0 8px 28px rgba(0,0,0,.4);gap:4px;
+.tabbar{width:calc(100% - 44px);max-width:460px;margin:0 auto max(4px,calc(env(safe-area-inset-bottom,0px) - 26px));border:.5px solid var(--tabsep);border-radius:32px;box-shadow:0 8px 28px rgba(0,0,0,.4);gap:4px;
   padding:6px;background:var(--tabbar);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px)}
 .tab{min-height:48px;border-radius:26px;background:none;font-size:calc(11px * var(--ts,1));font-weight:500;gap:2px}
 .tab[aria-current="page"]{color:var(--accent);font-weight:600;background:var(--bg)}
-.lio-fab,:host([data-pwa]) .lio-fab{bottom:calc(68px + max(28px,calc(env(safe-area-inset-bottom,0px) + 4px)) + 14px);right:16px;width:56px;height:56px;border-radius:28px}
-:host([data-pwa]) .tabbar{margin:0 auto max(28px,calc(env(safe-area-inset-bottom,0px) + 4px))}
+.lio-fab,:host([data-pwa]) .lio-fab{bottom:calc(68px + max(4px,calc(env(safe-area-inset-bottom,0px) - 26px)) + 14px);right:16px;width:56px;height:56px;border-radius:28px}
+:host([data-pwa]) .tabbar{margin:0 auto max(4px,calc(env(safe-area-inset-bottom,0px) - 26px))}
 .seg .pill,.pills .pill,.posta .pill{min-height:44px}
 .posta .seg .pill{padding:0 7px;font-size:calc(12px * var(--ts,1));flex:1 1 auto}
 .page{padding-bottom:88px}
@@ -608,6 +608,10 @@ input[type=checkbox]:checked::after{content:"";width:10px;height:5px;border-left
 .back,.link,.icon-btn,.tab{min-height:44px}
 .sheet{border-radius:20px 20px 0 0}
 .icon-btn{min-width:44px;min-height:44px}
+.row.scarto input[type=checkbox]{min-width:24px!important;max-width:24px!important;padding:0!important;appearance:none!important;-webkit-appearance:none!important;width:24px!important;height:24px!important;min-height:0!important;border:2px solid var(--accent)!important;border-radius:6px!important;background:transparent!important;flex:none;margin:2px 0 0;display:inline-grid;place-content:center}
+.row.scarto input[type=checkbox]::before{display:none!important}
+.row.scarto input[type=checkbox]:checked{background:var(--accent)!important}
+.row.scarto input[type=checkbox]:checked::after{content:"";width:11px;height:6px;border-left:2.5px solid var(--on-accent);border-bottom:2.5px solid var(--on-accent);transform:rotate(-45deg) translate(1px,-1px);position:static!important;background:none!important;box-shadow:none!important}
 .head .icon-btn{background:none;border:none;box-shadow:none;border-radius:22px;color:var(--accent)}
 .row,.imp-row,.trow:not(.th){min-height:44px}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -618,7 +622,7 @@ input[type=checkbox]:checked::after{content:"";width:10px;height:5px;border-left
 const TIPI_RISPOSTA = { conferma: "Conferma", rifiuto: "Rifiuto", richiesta_informazioni: "Richiesta informazioni",
   ringraziamento: "Ringraziamento", sollecito: "Sollecito", risposta_informativa: "Risposta informativa" };
 const ETICHETTE_REGISTRO = { pratica_riaperta: "Pratica riaperta", risposta_inviata: "Risposta inviata", mail_inviata: "Mail inviata", bozza_scartata: "Bozza scartata",
-  pratica_chiusa: "Pratica chiusa", mail_spostata: "Mail spostata", mail_cestinata: "Mail nel cestino", wallet_approvate: "Spese approvate",
+  pratica_chiusa: "Pratica chiusa", mail_spostata: "Mail spostata", mail_cestinata: "Mail nel cestino", mail_tenute: "Mail tenute", wallet_approvate: "Spese approvate",
   wallet_categorie: "Categorie Wallet", wallet_etichette: "Etichette Wallet", mail_annullata: "Spostamento annullato", mail_sparite: "Mail tolte dall'elenco", evento_auto: "Scadenza messa in calendario", pratica_creata: "Pratica aperta", wallet_regola: "Regola sui movimenti", wallet_regola_auto: "Regola applicata da sola", wallet_cambio_esterno: "Cambio fatto in Wallet", backup: "Copia di sicurezza", mega_invio: "Invio a MEGA", sparite_chiuse: "Pratiche chiuse (mail tolte da Outlook)", sparite_ignorate: "Sparite lasciate aperte", bolletta_archiviata: "Bolletta archiviata", stile_impara: "Stile imparato", stile_azzera: "Stile azzerato",
   memoria_eliminata: "Memoria eliminata", casa: "Casa" };
 
@@ -810,6 +814,78 @@ class AssistentePanel extends HTMLElement {
         if (sc && sc.scrollTo) sc.scrollTo({ top: 0, behavior: "smooth" }); else if (sc) sc.scrollTop = 0;
       } else t0 = ora;
     });
+  }
+
+  /* Finestra "Mail da scartare": si vede cosa sono, si sceglie mail per mail (o tutto il blocco) se cestinare o tenere. */
+  _apriScarti(lista, dopoCambio) {
+    const carica = lista ? Promise.resolve(lista) : this.call("mail", { filtro: "scartare", limit: 100 }).then((r) => ((r && r.mail) || []).filter((x) => !x.pratica_id));
+    const rinfresca = () => { if (dopoCambio) dopoCambio(); else this._go(this._tab); };
+    carica.then((el) => {
+      if (!el.length) { this._foglio("Mail da scartare", (cp) => { cp.appendChild(this._msg("Niente da scartare. Bene così.")); }); return; }
+      this._foglio("Mail da scartare", (cp, chiudi) => {
+        const sel = new Set(el.map((x) => x.key));
+        const righe = new Map();
+        cp.appendChild(h("p", { class: "sub", text: el.length + " mail tra pubblicità e notifiche automatiche. Tocca una mail per leggerla; spunta quelle su cui vuoi agire." }));
+        const barra = h("div", { class: "btn-row" });
+        const tutteNessuna = h("button", { class: "btn plain" });
+        const cestina = h("button", { class: "btn danger" });
+        const tieni = h("button", { class: "btn plain", "aria-label": "Tieni le mail scelte: non sono pubblicità" });
+        const aggiorna = () => {
+          const n = sel.size;
+          tutteNessuna.textContent = n === el.length ? "Nessuna" : "Tutte";
+          cestina.textContent = "Cestina " + n; cestina.disabled = n === 0;
+          tieni.textContent = "Tieni " + n; tieni.disabled = n === 0;
+          for (const [k, r] of righe) { const c = r.querySelector("input"); if (c) c.checked = sel.has(k); }
+        };
+        tutteNessuna.addEventListener("click", () => { if (sel.size === el.length) sel.clear(); else el.forEach((x) => sel.add(x.key)); aggiorna(); });
+        const agisci = async (btn, keys, tipo) => {
+          const mail = el.filter((x) => keys.includes(x.key));
+          if (!mail.length) return;
+          if (tipo === "cestina") {
+            const si = await this._conferma({ titolo: "Cestinare " + mail.length + (mail.length === 1 ? " mail?" : " mail?"), pericolo: true, conferma: "Sposta nel cestino",
+              testo: "Vanno in «Posta eliminata» di Outlook. Non vengono cancellate per sempre: le puoi recuperare da Outlook.",
+              dettagli: mail.slice(0, 8).map((x) => x.titolo).concat(mail.length > 8 ? ["… e altre " + (mail.length - 8)] : []) });
+            if (!si) return;
+            this._azione(btn, () => this.call("mail_cestina", { keys, conferma: true }), "Mail nel cestino.", () => { chiudi(); rinfresca(); });
+          } else {
+            this._azione(btn, () => this.call("mail_tieni", { keys, conferma: true }), "Tenute: non sono pubblicità.", () => { chiudi(); rinfresca(); });
+          }
+        };
+        cestina.addEventListener("click", () => agisci(cestina, Array.from(sel), "cestina"));
+        tieni.addEventListener("click", () => agisci(tieni, Array.from(sel), "tieni"));
+        barra.appendChild(tutteNessuna); barra.appendChild(tieni); barra.appendChild(cestina);
+        cp.appendChild(barra);
+        const lst = h("div", { class: "list" });
+        for (const x of el) {
+          const cb = h("input", { type: "checkbox", role: "checkbox", "aria-label": "Scegli: " + x.titolo, checked: true });
+          cb.addEventListener("change", () => { if (cb.checked) sel.add(x.key); else sel.delete(x.key); aggiorna(); });
+          const corpo = h("div", { class: "scarto-corpo", hidden: true });
+          const testo = h("button", { class: "m", "aria-expanded": "false", style: "text-align:left;background:none;border:none;flex:1;min-width:0;padding:0" },
+            h("span", { class: "tt", text: x.titolo }),
+            h("span", { class: "ss", text: [x.mittente, x.etichetta, x.ricevuta ? dataBreve(x.ricevuta) : null].filter(Boolean).join(" · ") }));
+          let caricato = false;
+          testo.addEventListener("click", () => {
+            corpo.hidden = !corpo.hidden; testo.setAttribute("aria-expanded", corpo.hidden ? "false" : "true");
+            if (corpo.hidden || caricato) return;
+            caricato = true; corpo.textContent = "Carico…";
+            this.call("mail_dettaglio", { key: x.key }).then((d) => {
+              corpo.textContent = "";
+              corpo.appendChild(h("p", { class: "kv", text: "Da: " + (d.da || x.mittente) + (d.da_addr ? " <" + d.da_addr + ">" : "") }));
+              corpo.appendChild(h("p", { class: "body", text: String(d.corpo || "").slice(0, 700) + (String(d.corpo || "").length > 700 ? "…" : "") }));
+              const t = h("button", { class: "btn plain", onclick: () => agisci(t, [x.key], "tieni") }, "Tieni questa");
+              const c = h("button", { class: "btn danger", onclick: () => agisci(c, [x.key], "cestina") }, "Cestina questa");
+              corpo.appendChild(h("div", { class: "btn-row" }, t, c));
+            }, () => { corpo.textContent = "Non riesco a leggerla adesso. Aprila in Outlook."; });
+          });
+          const riga = h("div", { class: "row scarto", style: "flex-wrap:wrap;align-items:flex-start;gap:12px" }, cb, testo, corpo);
+          corpo.style.cssText = "flex-basis:100%;padding-left:36px";
+          righe.set(x.key, riga);
+          lst.appendChild(riga);
+        }
+        cp.appendChild(lst);
+        aggiorna();
+      });
+    }, () => this._toast && this._toast("Non riesco a caricare le mail."));
   }
 
   _barraScorrimento() {
@@ -1576,6 +1652,7 @@ class AssistentePanel extends HTMLElement {
             if (az.cmd === "chat") { this._apriChiedi({ precompila: args.text || "" }); return; }
             // azioni di sola navigazione: aprono la schermata, non chiamano il server
             if (az.cmd === "pratica" && args.id != null) { this._apriDettaglio(args.id); return; }
+            if (az.cmd === "mail" && args.filtro === "scartare") { this._apriScarti(); return; }
             if (az.cmd === "mail") { this._detailId = null; this._showSettings = false; this._go("posta"); return; }
             if (az.cmd === "wallet_verifica") { this._detailId = null; this._showSettings = false; this._go("wallet"); return; }
             this._azione(b, () => this.call(az.cmd, args), az.cmd === "lio_snooze" ? "Te lo riproporr\u00F2 domani." : "Fatto.", () => { riga.remove(); if (!sez.querySelector(".adesso")) sez.remove(); });
@@ -1782,15 +1859,10 @@ class AssistentePanel extends HTMLElement {
       }
       if (promo.length) {
         b.appendChild(h("div", { class: "eyebrow", text: "In blocco" }));
-        const tutte2 = h("button", { class: "row", "aria-label": "Cestina le " + promo.length + " mail promozionali" },
-          h("span", { class: "m" }, h("span", { class: "tt", text: promo.length + (promo.length === 1 ? " promozionale" : " promozionali") }), h("span", { class: "ss", text: "Pubblicità, notifiche automatiche e spam" })),
-          h("span", { class: "imp", text: "Cestina" }));
-        tutte2.addEventListener("click", async () => {
-          const si = await this._conferma({ titolo: "Cestinare " + promo.length + " mail?", pericolo: true, conferma: "Sposta nel cestino",
-            testo: "Pubblicità, notifiche automatiche e spam che vedi qui vanno in «Posta eliminata» di Outlook. Non vengono cancellate per sempre: le puoi recuperare da Outlook.",
-            dettagli: promo.slice(0, 8).map((x) => x.titolo).concat(promo.length > 8 ? ["… e altre " + (promo.length - 8)] : []) });
-          if (si) this._azione(tutte2, () => this.call("mail_cestina", { keys: promo.map((x) => x.key), conferma: true }), "Mail nel cestino.", rinfresca);
-        });
+        const tutte2 = h("button", { class: "row", "aria-label": "Rivedi le " + promo.length + " mail promozionali" },
+          h("span", { class: "m" }, h("span", { class: "tt", text: promo.length + (promo.length === 1 ? " promozionale" : " promozionali") }), h("span", { class: "ss", text: "Guarda cosa sono, poi scegli mail per mail" })),
+          h("span", { class: "imp", text: "Rivedi" }));
+        tutte2.addEventListener("click", () => this._apriScarti(promo, rinfresca));
         b.appendChild(h("div", { class: "list" }, tutte2));
       }
       b.appendChild(h("div", { class: "eyebrow", text: "Altro" }));
