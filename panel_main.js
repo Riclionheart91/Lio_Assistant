@@ -817,6 +817,64 @@ class AssistentePanel extends HTMLElement {
   }
 
   /* Finestra "Mail da scartare": si vede cosa sono, si sceglie mail per mail (o tutto il blocco) se cestinare o tenere. */
+  /* Accantonamenti: una % dello stipendio del mese messa da parte in un salvadanaio di Wallet. */
+  _apriAccantonamenti() {
+    this._foglio("Accantonamenti", (cp, chiudi) => {
+      const box = h("div", { class: "sec" });
+      cp.appendChild(box);
+      const carica = () => this.call("accantonamenti", {}).then((d) => disegna(d || {}), () => { clear(box); box.appendChild(this._msg("Non riesco a leggere gli accantonamenti adesso.")); });
+      const pc = (n) => String(n).replace(".", ",") + "%";
+      const modifica = (v, d) => {
+        const nome = h("input", { class: "search", type: "text", maxlength: "40", placeholder: "Nome (es. Vacanze)", "aria-label": "Nome", value: v.nome || "" });
+        const perc = h("input", { class: "search", type: "text", inputmode: "decimal", placeholder: "Percentuale dello stipendio (es. 10)", "aria-label": "Percentuale", value: v.perc ? String(v.perc).replace(".", ",") : "" });
+        const conto = h("select", { class: "search", "aria-label": "Salvadanaio di Wallet" }, h("option", { value: "" }, "Salvadanaio: scegli"),
+          (d.salvadanai || []).map((c) => h("option", { value: c.id, selected: c.id === v.conto }, c.nome)));
+        const prima = h("div", { class: "sec" });
+        this._foglio(v.id ? "Modifica accantonamento" : "Nuovo accantonamento", (c2, chiudi2) => {
+          c2.appendChild(nome); c2.appendChild(perc); c2.appendChild(conto);
+          const salva = h("button", { class: "btn" }, "Salva");
+          c2.appendChild(h("div", { class: "btn-row" }, salva, v.id ? h("button", { class: "btn danger", onclick: () => this._azione(document.createElement("button"), () => this.call("accantonamento_elimina", { id: v.id }), "Accantonamento tolto.", () => { this._apriAccantonamenti(); }) }, "Elimina") : null));
+          salva.addEventListener("click", () => this._azione(salva, () => this.call("accantonamento_salva", { id: v.id || "", nome: nome.value, perc: String(perc.value).replace(",", "."), conto: conto.value, conto_nome: conto.selectedOptions && conto.selectedOptions[0] ? conto.selectedOptions[0].textContent : "" }), "Salvato.", () => { this._apriAccantonamenti(); }));
+        });
+      };
+      const disegna = (d) => {
+        clear(box);
+        const voci = d.voci || [];
+        box.appendChild(h("p", { class: "sub", text: d.stipendio ? "Stipendio di " + d.mese + ": " + euro(d.stipendio) + (d.stipendio_data ? " (arrivato il " + dataBreve(d.stipendio_data) + ")" : "") : "Lo stipendio di questo mese non è ancora arrivato: gli importi appaiono appena lo vedo in Wallet." }));
+        if (!voci.length) box.appendChild(this._msg("Nessun accantonamento. Aggiungine uno: scegli un nome, la % e il salvadanaio."));
+        const scelti = new Set(voci.filter((x) => !x.fatto && x.importo).map((x) => x.id));
+        const reg = h("button", { class: "btn" });
+        const agg = () => { reg.textContent = "Registra in Wallet" + (scelti.size ? " · " + scelti.size : ""); reg.disabled = !scelti.size || !d.stipendio; };
+        box.appendChild(h("div", { class: "list" }, voci.map((x) => {
+          const pronto = !x.fatto && x.importo;
+          const cb = h("input", { type: "checkbox", role: "checkbox", "aria-label": "Registra " + x.nome, checked: !!pronto, disabled: !pronto, style: "min-width:24px;max-width:24px;width:24px;height:24px;margin-right:8px",
+            onchange: () => { if (cb.checked) scelti.add(x.id); else scelti.delete(x.id); agg(); } });
+          return h("div", { class: "row" }, cb, h("button", { class: "m", style: "background:none;border:none;text-align:left;padding:0;color:inherit", onclick: () => modifica(x, d) },
+            h("span", { class: "tt", text: x.nome + " · " + pc(x.perc) }),
+            h("span", { class: "ss", text: (x.fatto ? "Registrato: " + euro(x.fatto_importo) : (x.importo ? euro(x.importo) : "—")) + (x.conto_nome ? " \u2192 " + x.conto_nome : " \u00B7 scegli il salvadanaio") })));
+        })));
+        if (voci.length) box.appendChild(h("p", { class: "sub", text: "In totale " + pc(d.totale_perc) + (d.totale_importo ? " = " + euro(d.totale_importo) : "") + " dello stipendio." }));
+        agg();
+        const nuovo = h("button", { class: "btn plain", onclick: () => modifica({}, d) }, "Nuovo accantonamento");
+        const righe = [nuovo];
+        if (voci.length) righe.unshift(reg);
+        box.appendChild(h("div", { class: "btn-row" }, righe));
+        reg.addEventListener("click", async () => {
+          const ids = [...scelti]; if (!ids.length) return;
+          const mancano = voci.filter((x) => ids.includes(x.id) && !x.conto);
+          if (mancano.length) { this._toast("Scegli il salvadanaio per " + mancano[0].nome + "."); return; }
+          const tot = voci.filter((x) => ids.includes(x.id)).reduce((a, x) => a + (x.importo || 0), 0);
+          const si = await this._conferma({ titolo: "Registrare gli accantonamenti?", conferma: "Registra in Wallet",
+            testo: "Lio scrive in Wallet un movimento positivo sul salvadanaio per ciascuno, in tutto " + euro(tot) + ". Non sposta soldi veri in banca.",
+            dettagli: voci.filter((x) => ids.includes(x.id)).map((x) => x.nome + ": " + euro(x.importo)) });
+          if (!si) return;
+          this._azione(reg, () => this.call("accantonamenti_registra", { conferma: true, ids }), "Accantonamenti registrati in Wallet.", () => carica());
+        });
+      };
+      carica();
+    });
+  }
+
   _apriScarti(lista, dopoCambio) {
     const carica = lista ? Promise.resolve(lista) : this.call("mail", { filtro: "scartare", limit: 100 }).then((r) => ((r && r.mail) || []).filter((x) => !x.pratica_id));
     const rinfresca = () => { if (dopoCambio) dopoCambio(); else this._go(this._tab); };
@@ -2458,6 +2516,7 @@ class AssistentePanel extends HTMLElement {
     page.appendChild(this._head(null, "Soldi", true));
     page.appendChild(saldoBox);
     page.appendChild(usciteBox);
+    page.appendChild(h("div", { class: "sec" }, h("div", { class: "list" }, this._rigaVoce("Accantonamenti", "Una % dello stipendio da mettere da parte", "", () => this._apriAccantonamenti()))));
     page.appendChild(ver);
     page.appendChild(corpo);
     page.appendChild(h("div", { class: "list" }, h("button", { class: "row", "aria-label": "Apri le bollette", onclick: () => this._apriDettaglio("bollette") },
