@@ -146,11 +146,12 @@ export function disegnaCasa(h, contenitore, call, opz) {
   const radice = h("div", { class: "cs" });
   const testa = h("div", { class: "cs-testa" }, h("h1", { class: "cs-titolo", text: "Casa" }));
   const avviso = h("div", { class: "cs-err", role: "alert", hidden: true });
+  const guardaBox = h("div", { class: "cs-guarda" });
   const navBox = h("div", { class: "cs-segwrap" });
   const corpo = h("div", { class: "cs-corpo" });
   const livello = h("div", { class: "cs-livello" });
   svuota(contenitore);
-  [testa, avviso, navBox, corpo, livello].forEach((n) => radice.appendChild(n));
+  [testa, avviso, guardaBox, navBox, corpo, livello].forEach((n) => radice.appendChild(n));
   contenitore.appendChild(radice);
 
   function mostraErrore(m) { errore = m || ""; avviso.hidden = !errore; avviso.textContent = errore; }
@@ -234,6 +235,25 @@ export function disegnaCasa(h, contenitore, call, opz) {
       h("p", { class: "cs-vuoto-t", text: "Nessun dispositivo in Casa" }),
       h("p", { class: "cs-vuoto-s", text: "Abilita le entità da mostrare in Impostazioni › Casa, poi riprova." }),
       h("button", { type: "button", class: "cs-btn", text: "Riprova", onclick: () => { dati = null; ricarica(); } })));
+  }
+
+  /* ---- Da guardare: proposte dei controlli (regole, frigo, clima). Prese in carico o ignorate da te; Lio non comanda niente. ---- */
+  async function caricaGuarda() {
+    let voci = [];
+    try { const r = await call("controlli_elenco"); voci = (r && Array.isArray(r.voci)) ? r.voci : []; } catch (e) { voci = []; }
+    svuota(guardaBox);
+    if (!voci.length) { guardaBox.hidden = true; return; }
+    guardaBox.hidden = false;
+    guardaBox.appendChild(h("h2", { class: "cs-stanza", text: "Da guardare" }));
+    for (const v of voci) {
+      const decidi = async (cmd) => { try { await call(cmd, { id: v.id }); } catch (e) { mostraErrore("Non riesco adesso."); } caricaGuarda(); };
+      guardaBox.appendChild(h("div", { class: "cs-guarda-c" },
+        h("div", { class: "cs-guarda-t", text: v.titolo }),
+        h("div", { class: "cs-guarda-s", text: v.motivo + (v.nota ? " Suggerimento: " + v.nota + "." : "") }),
+        h("div", { class: "cs-guarda-b" },
+          h("button", { type: "button", class: "cs-btn", text: "Preso in carico", onclick: () => decidi("controlli_approva") }),
+          h("button", { type: "button", class: "cs-btn cs-btn-sec", text: "Ignora", onclick: () => decidi("controlli_rifiuta") }))));
+    }
   }
 
   /* ---- Comandi con aggiornamento ottimistico ---- */
@@ -322,11 +342,15 @@ export function disegnaCasa(h, contenitore, call, opz) {
     costruisciNav(); render();
   }
   ricarica();
+  caricaGuarda();
   return { ricarica, chiudiFoglio };
 }
 
 /* ---- Stili ---------------------------------------------------------------------------------- */
 export const CSS_CASA = `
+.cs-guarda{margin:8px 0 12px}.cs-guarda-c{background:var(--card);border-radius:16px;padding:12px 14px;margin:8px 0}
+.cs-guarda-t{font-weight:600}.cs-guarda-s{font-size:14px;opacity:.75;margin:4px 0 10px}.cs-guarda-b{display:flex;gap:8px}
+.cs-btn-sec{background:transparent;color:var(--accent)}
 .cs{padding:0 16px 24px;color:var(--text);position:relative;-webkit-user-select:none;user-select:none}
 .cs *{box-sizing:border-box}
 .cs-testa{padding:8px 0 4px}
