@@ -1643,8 +1643,13 @@ class AssistentePanel extends HTMLElement {
         this.call("inventario_manca").then((d) => {
           if (gen !== this._gen || !d || !(d.voci || []).length) return;
           slot.spesa.appendChild(this._rigaVoce("Da comprare · " + (d.totale || d.voci.length), "Ciò che manca in casa", "", () => this._foglio("Da comprare", (corpo) => {
-            corpo.appendChild(h("div", { class: "list" }, d.voci.slice(0, 30).map((v) => h("div", { class: "row" }, h("div", { class: "m" },
-              h("span", { class: "tt", text: v.nome }), v.quantita ? h("span", { class: "ss", text: String(v.quantita) }) : null)))));
+            const righe = (lista) => h("div", { class: "list" }, lista.slice(0, 30).map((v) => h("div", { class: "row" }, h("div", { class: "m" },
+              h("span", { class: "tt", text: v.nome }), v.quantita ? h("span", { class: "ss", text: String(v.quantita) }) : null))));
+            corpo.appendChild(righe(d.voci));
+            if ((d.finendo || []).length) {
+              corpo.appendChild(h("div", { class: "lbl", text: "Stanno finendo" }));
+              corpo.appendChild(righe(d.finendo));
+            }
           }), null, ["carrello", "#9BE3A8"]));
         }, () => {});
         this.call("consigli").then((d) => {
