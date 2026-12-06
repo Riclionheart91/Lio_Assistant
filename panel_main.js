@@ -63,6 +63,7 @@ function clear(e) {
 
 const W = typeof window !== "undefined" ? window : globalThis;
 /* Moduli extra (aggiornamento, coda offline, gesti, azioni, notifiche): se non si caricano, Lio funziona uguale. */
+const CENTRO = await import("./lio_extra_centro.js" + (typeof import.meta !== "undefined" ? new URL(import.meta.url).search : "")).catch(() => null);
 const EXTRA = await import("./lio_extra_integra.js" + (typeof import.meta !== "undefined" ? new URL(import.meta.url).search : "")).catch(() => null);
 const ICONS = {
   oggi: ["M12 8a4 4 0 100 8 4 4 0 000-8z", "M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"],
@@ -783,7 +784,7 @@ class AssistentePanel extends HTMLElement {
       } catch (e) { /* niente */ }
     }
     const style = document.createElement("style");
-    style.textContent = CSS + CSS_IOS + (EXTRA ? EXTRA.CSS_INTEGRA : "");
+    style.textContent = CSS + CSS_IOS + (EXTRA ? EXTRA.CSS_INTEGRA : "") + (CENTRO ? CENTRO.CSS : "");
     this._content = h("div", { class: "scroll", role: "main" });
     this._tabbar = h("nav", { class: "tabbar", "aria-label": "Schede" });
     this._overlay = h("div");
@@ -828,6 +829,12 @@ class AssistentePanel extends HTMLElement {
     const si = await this._conferma({ titolo: "Non ti interessano?", conferma: "Non mi interessa",
       testo: "Da ora le mail di questi mittenti vanno tra quelle da scartare. Non tocco Outlook e puoi cambiare idea dall'elenco dei mittenti scartati." });
     if (si) this._azione(btn, () => this.call("mail_non_interessa", { keys, conferma: true }), "Fatto: andranno tra quelle da scartare.", dopo);
+  }
+
+  /* Centro di Lio: proposte, controlli, autonomia, IA, fornitori. Se il modulo non c'e' lo dice e basta. */
+  _apriCentro(sez) {
+    if (!CENTRO) { this._toast("Questa parte non è ancora disponibile sul tuo Lio."); return; }
+    CENTRO.apriCentro(this, h, sez);
   }
 
   _apriMittentiScartati(dopo) {
@@ -1643,6 +1650,7 @@ class AssistentePanel extends HTMLElement {
         const schedeLio = h("div", { class: "dec" });
         b.appendChild(schedeLio);
         this._lioSchede(schedeLio, "oggi");
+        this._cardProposte(schedeLio);
         // 3) Casa
         const casa = h("section", { class: "sec" });
         b.appendChild(casa);
@@ -1726,6 +1734,18 @@ class AssistentePanel extends HTMLElement {
   }
 
   /* Lio propone: al massimo 3 schede con azioni da toccare. Le azioni che scrivono chiedono sempre conferma. */
+  /* "Lio ha N cose da farti guardare": si vede solo se ci sono proposte aperte; ogni errore e' ignorato. */
+  _cardProposte(box) {
+    if (!CENTRO) return;
+    const gen = this._gen;
+    CENTRO.elencoProposte((c, a) => this.call(c, a)).then((r) => {
+      const n = r.voci.length;
+      if (gen !== this._gen || !n) return;
+      const l = h("div", { class: "list" }, this._rigaVoce("Lio ha " + n + (n === 1 ? " cosa" : " cose") + " da farti guardare", "Proposte da approvare o ignorare", "", () => this._apriCentro("proposte"), "centro-proposte", ["lampo", "var(--accent)"]));
+      box.insertBefore(h("section", { class: "sec" }, l), box.firstChild);
+    }, () => {});
+  }
+
   _lioSchede(box, tab) {
     const gen = this._gen;
     this.call("lio_suggerimenti", { tab }).then((d) => {
@@ -3955,6 +3975,10 @@ class AssistentePanel extends HTMLElement {
         const ultimo = !msgs[i + 1] || (msgs[i + 1].da === "io") !== ioMsg;
         const coda = ultimo && !(this._scrivendo && !ioMsg);
         bolle.appendChild(h("div", { class: "b " + (ioMsg ? "me" : "ai") + (primo ? " first" : "") + (coda ? " last" : ""), text: m.testo, role: m.errore ? "alert" : null }));
+        if (m.nota || (m.proposte && m.proposte.length)) {
+          bolle.appendChild(h("div", { class: "ct-nota" }, m.nota ? h("div", { text: m.nota }) : null,
+            m.proposte && m.proposte.length ? h("button", { onclick: () => { chiudi(); this._apriCentro("proposte"); } }, "Vedi proposte") : null));
+        }
       });
       if (this._scrivendo) bolle.appendChild(h("div", { class: "b ai wait first last", role: "status", "aria-label": "Sta scrivendo" }, h("span", { class: "typing" }, h("i"), h("i"), h("i"))));
       statoInvia();
@@ -4024,6 +4048,11 @@ class AssistentePanel extends HTMLElement {
       disegna();
       let risposta = "";
       try {
+        if (this._ragiona && CENTRO && !ctx) {
+          const q = await CENTRO.chiediRagionando((c, a) => this.call(c, a), t, this._chat);
+          risposta = q.testo; tocco = null; scelte = [];
+          this._chat.push({ da: "ai", testo: risposta, nota: q.nota, proposte: q.proposte, errore: q.errore });
+        } else {
         const args = ctx ? { text: t, mail_key: ctx.key } : { text: t };
         if (davoce) args.voce = true;
         const r = await this.call("chat", args);
@@ -4031,6 +4060,7 @@ class AssistentePanel extends HTMLElement {
         tocco = (r && r.tocco) || null;
         scelte = (r && Array.isArray(r.scelte)) ? r.scelte.slice(0, 3) : [];
         this._chat.push({ da: "ai", testo: risposta });
+        }
       } catch (e) {
         this._chat.push({ da: "ai", errore: true, testo: "Non riesco a rispondere adesso. Riprova tra un attimo." });
       }
@@ -4043,6 +4073,7 @@ class AssistentePanel extends HTMLElement {
       manda();
     });
     const mic = h("button", { class: "icon-btn", "aria-label": "Parla all'assistente", "aria-pressed": "false" }, icon("microfono", 22));
+    const ragiona = CENTRO && !ctx ? CENTRO.interruttoreRagiona(this, h) : null;
     const segna = (testo) => { campo.placeholder = testo || segnaposto; };
 
     /* -- Conversazione a voce: registro, il Raspberry trascrive (Whisper, in casa), rispondo, riascolto. -- */
@@ -4230,7 +4261,7 @@ class AssistentePanel extends HTMLElement {
     const foglio = h("div", { class: "sheet chatsheet", role: "dialog", "aria-modal": "true", "aria-label": "Chiedi all'assistente" },
       h("div", { class: "grab", "aria-hidden": "true" }),
       h("div", { class: "ch-h" }, voce, h("h2", { text: "Lio" }), h("button", { class: "link", "aria-label": "Chiudi", onclick: chiudi }, "Fine")),
-      h("div", { class: "chat" }, rif, log, sugg, h("div", { class: "composer" }, mic, h("div", { class: "pillfield" }, campo, invia))));
+      h("div", { class: "chat" }, rif, log, sugg, ragiona, h("div", { class: "composer" }, mic, h("div", { class: "pillfield" }, campo, invia))));
     campo.addEventListener("input", () => statoInvia());
     clear(this._overlay);
     this._overlay.appendChild(h("div", { class: "modal", onclick: (ev) => { if (ev.target === ev.currentTarget) chiudi(); } }, foglio));
@@ -4807,6 +4838,9 @@ class AssistentePanel extends HTMLElement {
     if (!sez) {
       const daControllare = elenco.filter((x) => !okServ(x)).length;
       const g = (...righe) => b.appendChild(h("div", { class: "list" }, righe));
+      const rLio = this._impRiga("lampo", "var(--accent)", "Lio: controlli e autonomia", "", () => this._apriCentro());
+      if (CENTRO) { const gen0 = this._gen; CENTRO.elencoProposte((c, a) => this.call(c, a)).then((r) => { if (gen0 === this._gen && r.voci.length) rLio._v.textContent = String(r.voci.length); }, () => {}); }
+      g(rLio);
       g(this._impRiga("collega", "#0F6E64", "Collegamenti", !elenco.length ? "" : (daControllare ? daControllare + " da controllare" : "Tutto ok"), () => this._impVai("collegamenti")));
       const rSoldi = this._impRiga("wallet", "#B45309", "Soldi", String(s.soglia_risparmio === undefined ? 30 : s.soglia_risparmio).replace(".", ",") + " \u20AC", () => this._impVai("soldi"));
       this.call("wallet_regole").then((d) => { const n = ((d || {}).salvadanai || []).length; if (n) rSoldi._v.textContent = n + (n === 1 ? " salvadanaio" : " salvadanai"); }, () => {});
