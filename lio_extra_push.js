@@ -31,7 +31,7 @@ export async function disattivaPush(call) {
     const sub = reg && await reg.pushManager.getSubscription();
     if (sub) { endpoint = sub.endpoint; await sub.unsubscribe(); }
   } catch (e) { /* si toglie comunque dal motore */ }
-  await call("push_disattiva", { endpoint });
+  await call("push_disattiva", { endpoint, conferma: true });
 }
 
 /* Disegna riga di stato + bottone dentro `contenitore`. Nessun permesso richiesto finche' non si tocca. */

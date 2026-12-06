@@ -18,7 +18,7 @@ export const CSS = `
 `;
 
 const prova = (f) => { try { return f(); } catch (e) { return undefined; } };
-const DISTRUTTIVE = new Set(["non_attinente"]);
+const DISTRUTTIVE = new Set([]);
 const MS = 450, TOLLERANZA = 10;
 
 /* Titolo compatto. Ritorna { aggiorna, el } per i test. */
@@ -72,7 +72,7 @@ function pressioneLunga(p, W, GESTI) {
     else if (p._coda) p._coda.esegui(az, { id: isNaN(Number(id)) ? id : Number(id) }).then(() => p._go(p._tab), () => {});
   };
   const apri = (x, y, id) => prova(() => {
-    const tab = p._tab; const lista = (GESTI.AZIONI[tab] || []).filter((a) => a[0] !== "nessuna");
+    const tab = p._tab; const lista = (GESTI.AZIONI[tab] || []).filter((a) => a[0] !== "nessuna" && a[0] !== "archivia");
     if (!lista.length) return;
     chiudi();
     menu = doc.createElement("div"); menu.className = "hig-menu"; menu.setAttribute("role", "menu");
@@ -116,7 +116,8 @@ export function installa(p, W) {
   W = W || globalThis;
   const out = {};
   prova(() => { out.titoli = titoli(p, W); });
-  prova(() => {
+  // il pannello ha gia' un solo menu a pressione lunga (suo): qui lo si accende solo se il pannello non lo dichiara
+  if (!p._menuUnico) prova(() => {
     import("./lio_extra_gesti.js").then((G) => prova(() => { out.menu = pressioneLunga(p, W, G); })).catch(() => {});
   });
   return out;

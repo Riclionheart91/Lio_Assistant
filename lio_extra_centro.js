@@ -59,6 +59,33 @@ export async function elencoProposte(call, dom) {
   throw ultimo || new Error(NON_DISP);
 }
 
+
+/* Un solo modo di approvare e di ignorare una proposta, usato da Centro e Casa. Approvare puo' chiedere "Eseguire ora?" (con i dati del comando). */
+const leggibile = (args) => Object.entries(args || {}).filter(([k]) => k !== "conferma").map(([k, x]) => {
+  const t = typeof x === "object" && x !== null ? JSON.stringify(x) : String(x);
+  return k.replace(/_/g, " ") + ": " + (t.length > 60 ? t.slice(0, 57) + "..." : t);
+});
+export function approvaProposta(p, call, v, cmdA, btn, dopo) {
+  let daEseguire = null;
+  return p._azione(btn, async () => {
+    const rr = await call(cmdA, { id: v.id, conferma: true });
+    daEseguire = rr && rr.da_eseguire && rr.da_eseguire.comando ? rr.da_eseguire : null;
+  }, "Approvata.", async () => {
+    if (daEseguire) {
+      const d = daEseguire;
+      const dettagli = [v.motivo || "", "Azione: " + String(d.comando || "").replace(/_/g, " ")].concat(leggibile(d.args)).filter(Boolean);
+      const si = await p._conferma({ titolo: "Eseguire ora?", conferma: "Esegui", testo: "Lio ti propone di fare questo adesso: " + (v.titolo || "") + ".", dettagli });
+      if (si) { try { await call(d.comando, Object.assign({}, d.args || {}, { conferma: true })); p._toast("Fatto."); } catch (e) { p._toast(e.message || "Non riesco adesso."); } }
+      else p._toast("Approvata, non eseguita.");
+    }
+    if (dopo) dopo();
+  });
+}
+export async function ignoraProposta(p, call, v, cmdR, btn, dopo) {
+  const si = await p._conferma({ titolo: "Ignorare la proposta?", conferma: "Ignora", testo: "Non te la ripropongo.", dettagli: [v.titolo || ""] });
+  if (si) return p._azione(btn, () => call(cmdR, { id: v.id, conferma: true }), "Ignorata.", dopo);
+}
+
 /* Foglio principale. `sez` (facoltativo): "proposte" apre gia' in cima alle proposte. */
 export function apriCentro(p, h, sez) {
   const call = (c, a) => p.call(c, a);
@@ -95,25 +122,10 @@ export function apriCentro(p, h, sez) {
           v.dominio ? badge(dominio(v.dominio), "tint") : null,
           v.certezza ? badge(certo ? "Certo" : "Probabile", certo ? "ok" : "warn") : null,
           v.scade ? badge("Entro " + dataIt(v.scade)) : null);
-        const preso = h("button", { class: "btn primary" }, "Preso in carico");
+        const preso = h("button", { class: "btn primary" }, "Approva");
         const ignora = h("button", { class: "btn plain" }, "Ignora");
-        let daEseguire = null;
-        preso.addEventListener("click", () => p._azione(preso, async () => {
-          const rr = await call(cmdA, { id: v.id, conferma: true });
-          daEseguire = rr && rr.da_eseguire && rr.da_eseguire.comando ? rr.da_eseguire : null;
-        }, "Preso in carico.", async () => {
-          if (daEseguire) {
-            const d = daEseguire;
-            const si = await p._conferma({ titolo: "Eseguire ora?", conferma: "Esegui", testo: "Lio ti propone di fare questo adesso: " + (v.titolo || "") + ".", dettagli: [v.motivo || ""].filter(Boolean) });
-            if (si) { try { await call(d.comando, Object.assign({}, d.args || {}, { conferma: true })); p._toast("Fatto."); } catch (e) { p._toast(e.message || "Non riesco adesso."); } }
-            else p._toast("Preso in carico, non eseguito.");
-          }
-          carica1();
-        }));
-        ignora.addEventListener("click", async () => {
-          const si = await p._conferma({ titolo: "Ignorare la proposta?", conferma: "Ignora", testo: "Non te la ripropongo.", dettagli: [v.titolo || ""] });
-          if (si) p._azione(ignora, () => call(cmdR, { id: v.id }), "Ignorata.", carica1);
-        });
+        preso.addEventListener("click", () => approvaProposta(p, call, v, cmdA, preso, carica1));
+        ignora.addEventListener("click", () => ignoraProposta(p, call, v, cmdR, ignora, carica1));
         S1.corpo.appendChild(h("div", { class: "ct-card" },
           h("div", { class: "ct-t", text: v.titolo || "Proposta" }), bg,
           v.motivo ? h("div", { class: "ct-s", text: v.motivo }) : null,

@@ -237,7 +237,7 @@ export function disegnaCasa(h, contenitore, call, opz) {
       h("button", { type: "button", class: "cs-btn", text: "Riprova", onclick: () => { dati = null; ricarica(); } })));
   }
 
-  /* ---- Da guardare: proposte dei controlli (regole, frigo, clima). Prese in carico o ignorate da te; Lio non comanda niente. ---- */
+  /* ---- Da guardare: proposte dei controlli (regole, frigo, clima). Le approvi o le ignori tu, con la stessa conferma del Centro di Lio. ---- */
   async function caricaGuarda() {
     let voci = [];
     try { const r = await call("controlli_elenco"); voci = (r && Array.isArray(r.voci)) ? r.voci : []; } catch (e) { voci = []; }
@@ -245,14 +245,26 @@ export function disegnaCasa(h, contenitore, call, opz) {
     if (!voci.length) { guardaBox.hidden = true; return; }
     guardaBox.hidden = false;
     guardaBox.appendChild(h("h2", { class: "cs-stanza", text: "Da guardare" }));
+    /* Il Centro di Lio e' l'unico posto dove si approva: qui solo il contatore, che lo apre. */
+    if (opz && opz.apriCentro) {
+      guardaBox.appendChild(h("div", { class: "cs-guarda-c" },
+        h("div", { class: "cs-guarda-t", text: voci.length + (voci.length === 1 ? " proposta per la casa" : " proposte per la casa") }),
+        h("div", { class: "cs-guarda-s", text: voci[0].titolo + (voci.length > 1 ? " e altre" : "") }),
+        h("div", { class: "cs-guarda-b" },
+          h("button", { type: "button", class: "cs-btn", text: "Apri il Centro di Lio", onclick: () => opz.apriCentro() }))));
+      return;
+    }
     for (const v of voci) {
-      const decidi = async (cmd) => { try { await call(cmd, { id: v.id }); } catch (e) { mostraErrore("Non riesco adesso."); } caricaGuarda(); };
+      const decidi = async (cmd, btn) => {
+        if (opz && opz.approva && opz.ignora) { await (cmd === "controlli_approva" ? opz.approva(v, cmd, btn, caricaGuarda) : opz.ignora(v, cmd, btn, caricaGuarda)); return; }
+        try { await call(cmd, { id: v.id, conferma: true }); } catch (e) { mostraErrore("Non riesco adesso."); } caricaGuarda();
+      };
       guardaBox.appendChild(h("div", { class: "cs-guarda-c" },
         h("div", { class: "cs-guarda-t", text: v.titolo }),
         h("div", { class: "cs-guarda-s", text: v.motivo + (v.nota ? " Suggerimento: " + v.nota + "." : "") }),
         h("div", { class: "cs-guarda-b" },
-          h("button", { type: "button", class: "cs-btn", text: "Preso in carico", onclick: () => decidi("controlli_approva") }),
-          h("button", { type: "button", class: "cs-btn cs-btn-sec", text: "Ignora", onclick: () => decidi("controlli_rifiuta") }))));
+          h("button", { type: "button", class: "cs-btn", text: "Approva", onclick: (ev) => decidi("controlli_approva", ev.currentTarget) }),
+          h("button", { type: "button", class: "cs-btn cs-btn-sec", text: "Ignora", onclick: (ev) => decidi("controlli_rifiuta", ev.currentTarget) }))));
     }
   }
 

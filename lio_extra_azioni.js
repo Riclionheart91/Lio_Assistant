@@ -20,7 +20,7 @@ export const CSS_EXTRA = `
 `;
 
 export const AZIONI_FAB = [
-  { id: "spesa", icona: "€", titolo: "Nuova spesa", desc: "Registra un'uscita in pochi secondi" },
+  { id: "spesa", icona: "€", titolo: "Soldi", desc: "Controlla e approva le spese" },
   { id: "nota", icona: "✎", titolo: "Nota", desc: "Appunta un pensiero o un'idea" },
   { id: "attivita", icona: "✓", titolo: "Attività", desc: "Aggiungi qualcosa da fare" },
   { id: "scansiona", icona: "⎙", titolo: "Scansiona documento", desc: "Fotografa e archivia un documento" },

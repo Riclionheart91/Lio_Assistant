@@ -37,12 +37,12 @@ export function integra(p, W) {
   if (!W.location) return;   // senza browser vero (test) non parte nulla
   if (DIN) prova(() => DIN.installa(p, W));
   /* Rifiniture stile iOS: ogni modulo porta il suo CSS (in un <style> dedicato) e, se serve, un installa(). */
-  for (const n of ["lio_extra_hig_soldi_oggi.js", "lio_extra_hig_impostazioni.js", "lio_extra_hig_titoli.js"]) {
-    import("./" + n + sfx).then((m) => {
-      if (m.CSS) { const st = document.createElement("style"); st.textContent = m.CSS; p.shadowRoot.appendChild(st); }
-      if (m.installa) prova(() => m.installa(p, W));
-    }).catch(() => {});
-  }
+  const carica = (n) => import("./" + n + sfx).then((m) => {
+    if (m.CSS) { const st = document.createElement("style"); st.textContent = m.CSS; p.shadowRoot.appendChild(st); }
+    if (m.installa) prova(() => m.installa(p, W));
+  }).catch(() => {});
+  /* il layout condiviso va per ultimo: si carica quando gli altri hanno messo il loro stile */
+  Promise.all(["lio_extra_hig_soldi_oggi.js", "lio_extra_hig_impostazioni.js", "lio_extra_hig_titoli.js"].map(carica)).then(() => carica("lio_extra_layout.js"));
   if (AGG) prova(() => {
     AGG.applicaDimensioneTesto(p, AGG.leggiDimensioneTesto(W.localStorage), () => p._scalaTesto());
     p._agg = AGG.creaAggiornatore({ doc: document, host: p.shadowRoot, url: new URL("versione.json", import.meta.url).href, versioneCorrente: versioneCaricata(),
@@ -59,30 +59,27 @@ export function integra(p, W) {
   });
 }
 function installaGesti(p, W) {
-  GESTI.installaBarra(p._tabbar, { voci: ["oggi", "posta", "wallet"], nav: W.navigator,
+  GESTI.installaBarra(p._tabbar, { voci: ["oggi", "posta", "wallet", "casa"], nav: W.navigator,
     attivo: () => GESTI.leggiGesti(W.localStorage).scorrevole,
     anteprima: (id) => { p._prevTab = p._prevTab || p._tab; p._showSettings = false; p._detailId = null; if (id === "posta") p._postaElenco = false; p._go(id); },
     conferma: () => { p._prevTab = null; },
     annulla: () => { const t = p._prevTab; p._prevTab = null; if (t) p._go(t); } });
   GESTI.installaSwipe(p._content, { tab: () => p._tab, prefs: () => GESTI.leggiGesti(W.localStorage), nav: W.navigator,
-    azione: (az, r, id) => { if (!id) return; if (az === "dopo") p._rimanda((p._tab === "posta" ? "m:" : "p:") + id, () => p._go(p._tab));
+    azione: (az, r, id) => { if (!id) return;
+      if (az === "archivia") { const k = r && r.getAttribute ? r.getAttribute("data-mkey") : null; if (k) p._archivia(document.createElement("button"), [k], () => p._go(p._tab)); return; }
+      if (az === "chiudi" && p._conferma && p._coda) {
+        p._conferma({ titolo: "Chiudere la pratica?", conferma: "Chiudi", testo: "La segno come risolta. La mail non si sposta." }).then((si) => {
+          if (si) p._coda.esegui("chiudi", { id: isNaN(Number(id)) ? id : Number(id), conferma: true }).then(() => p._go(p._tab), () => {});
+        });
+        return;
+      }
+      if (az === "dopo") p._rimanda((p._tab === "posta" ? "m:" : "p:") + id, () => p._go(p._tab));
       else if (p._coda) p._coda.esegui(az, { id: isNaN(Number(id)) ? id : Number(id) }).then(() => p._go(p._tab), () => {}); } });
 }
 
-/* tocco sul pulsante tondo: foglio azioni (se disponibile), altrimenti chat */
-export function tocco(p, W) {
-  if (!AZ || !W.location) return false;
-  return !!prova(() => {
-    const f = AZ.fabSheet(document, { onAzione: (id) => { f.close && f.close();
-      if (id === "chiedi") p._apriChiedi();
-      else if (id === "scansiona") p._apriDocumento();
-      else if (id === "spesa") { p._showSettings = false; p._detailId = null; p._go("wallet"); }
-      else if (id === "nota") p._apriChiedi({ precompila: "Appunta: " });
-      else if (id === "attivita") p._apriChiedi({ precompila: "Ricordami di " }); } });
-    p._app.appendChild(f.el);
-    return true;
-  });
-}
+/* Cloud (modulo facoltativo scritto a parte): null se il file non c'e'. */
+export function caricaCloud() { return carica("lio_extra_cloud.js"); }
+export function caricaRegole() { return carica("lio_extra_regole.js"); }
 
 /* righe in Impostazioni */
 export function impostazioniExtra(p, W, b, h) {

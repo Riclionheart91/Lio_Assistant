@@ -3,13 +3,18 @@
 
 export const CHIAVE_GESTI = "lio_gesti_v1";
 export const AZIONI = {
-  posta: [["nessuna", "Nessuna"], ["chiudi", "Chiudi pratica"], ["non_attinente", "Non attinente"], ["dopo", "Dopo"]],
+  posta: [["nessuna", "Nessuna"], ["archivia", "Archivia"], ["chiudi", "Chiudi pratica"], ["dopo", "Dopo"]],
   wallet: [["nessuna", "Nessuna"], ["dopo", "Dopo"]],
 };
-const PRED = { scorrevole: true, swipe: false, posta: "chiudi", wallet: "nessuna" };
+const PRED = { scorrevole: true, swipe: true, posta: "archivia", wallet: "nessuna" };
 
 export function leggiGesti(st) {
-  try { const o = JSON.parse(st.getItem(CHIAVE_GESTI) || "{}"); return Object.assign({}, PRED, o && typeof o === "object" ? o : {}); }
+  try {
+    const o = JSON.parse(st.getItem(CHIAVE_GESTI) || "{}");
+    const g = Object.assign({}, PRED, o && typeof o === "object" ? o : {});
+    if (g.posta === "non_attinente") g.posta = "nessuna";   // "Non attinente" non si fa piu' da gesto
+    return g;
+  }
   catch (e) { return Object.assign({}, PRED); }
 }
 export function scriviGesti(st, patch) {
@@ -104,7 +109,7 @@ export function sezioneGesti(h, st) {
     h("select", { onchange: (e) => scriviGesti(st, { [tab]: e.target.value }) },
       AZIONI[tab].map(([v, n]) => h("option", { value: v, selected: p[tab] === v ? "" : null, text: n }))));
   return h("div", { class: "list" },
-    casella("Barra scorrevole: trascina il dito tra Oggi, Posta e Soldi", "scorrevole"),
+    casella("Barra scorrevole: trascina il dito tra Oggi, Posta, Soldi e Casa", "scorrevole"),
     casella("Swipe a sinistra sulle righe", "swipe"),
     scelta("Swipe in Posta", "posta"), scelta("Swipe in Soldi", "wallet"));
 }

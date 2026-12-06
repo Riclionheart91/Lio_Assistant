@@ -416,7 +416,7 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;text-decorat
 .chip-b[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
 .sheet input[type=date],.sheet input[type=time]{min-height:44px;box-sizing:border-box;border-radius:12px;padding:8px 12px;font-size:max(16px,calc(16px * var(--ts,1)))}
 .field{width:100%;min-height:44px;border:none;border-radius:12px;background:var(--field);padding:10px 12px;font-size:max(16px,calc(16px * var(--ts,1)));resize:vertical}
-.tabbar{flex:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:var(--tabbar);
+.tabbar{flex:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;background:var(--tabbar);
   border:1px solid var(--tabsep);border-radius:32px;padding:6px;margin:0 auto calc(var(--gap,0px) + 8px);
   box-shadow:0 8px 28px rgba(0,0,0,.35);
   width:calc(100% - 28px);max-width:420px;align-self:center;position:relative;z-index:6}
@@ -438,11 +438,7 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;text-decorat
 .sheet.chatsheet .ch-h .link{justify-self:end;font-weight:600;min-height:36px}
 .sheet.chatsheet .ch-h .icon-btn{width:36px;height:36px;justify-self:start;background:var(--chip);color:var(--sub)}
 .app{position:relative}
-@media (max-width:899px){:host([data-pwa]) .lio-fab{bottom:calc(68px + max(4px,calc(env(safe-area-inset-bottom,0px) - 26px)) + 14px)}}
-.lio-fab{display:none!important;position:absolute;right:16px;bottom:calc(76px + var(--gap,0px) + 8px + 14px);z-index:5;width:60px;height:60px;border-radius:30px;border:none;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(0,0,0,.35);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation;transition:transform .12s}
-.lio-fab.premuto{transform:scale(1.18)}
 .scroll{padding-bottom:156px}
-@media (prefers-reduced-motion: reduce){.lio-fab{transition:none}}
 .sugg{display:flex;gap:8px;padding:4px 14px 6px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;background:var(--card)}
 .sugg::-webkit-scrollbar{display:none}
 .sugg .pill{min-height:32px;font-size:calc(13px * var(--ts,1));flex:none}
@@ -451,7 +447,7 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;text-decorat
 .dec .q{font-size:calc(14px * var(--ts,1));line-height:20px;background:var(--bg);border-radius:10px;padding:8px 10px;overflow-wrap:anywhere}
 @media (min-width:900px){
   .app{display:grid;grid-template-columns:220px minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;grid-template-areas:"nav main" "nav cmd"}
-  .app>.scroll{grid-area:main}.app>.lio-fab{bottom:20px}
+  .app>.scroll{grid-area:main}
   .app>.tabbar{grid-area:nav;display:flex;flex-direction:column;justify-content:flex-start;gap:4px;border:none;border-right:1px solid var(--tabsep);border-radius:0;margin:0;width:auto;max-width:none;align-self:stretch;box-shadow:none;padding:18px 12px;backdrop-filter:none;-webkit-backdrop-filter:none}
   .app>.tabbar .tab{flex-direction:row;justify-content:flex-start;gap:12px;padding:0 12px;font-size:calc(15px * var(--ts,1));border-radius:10px}
   .app>.tabbar .tab[aria-current="page"]{background:var(--bg);color:var(--accent)}
@@ -589,7 +585,6 @@ h2{font-size:calc(20px * var(--ts,1));font-weight:700}
   padding:6px;background:var(--tabbar);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px)}
 .tab{min-height:48px;border-radius:26px;background:none;font-size:calc(11px * var(--ts,1));font-weight:500;gap:2px}
 .tab[aria-current="page"]{color:var(--accent);font-weight:600;background:var(--bg)}
-.lio-fab,:host([data-pwa]) .lio-fab{bottom:calc(68px + max(4px,calc(env(safe-area-inset-bottom,0px) - 26px)) + 14px);right:16px;width:56px;height:56px;border-radius:28px}
 :host([data-pwa]) .tabbar{margin:0 auto max(4px,calc(env(safe-area-inset-bottom,0px) - 26px))}
 .seg .pill,.pills .pill,.posta .pill{min-height:44px}
 .posta .seg .pill{padding:0 7px;font-size:calc(12px * var(--ts,1));flex:1 1 auto}
@@ -651,6 +646,7 @@ class AssistentePanel extends HTMLElement {
     this._detailId = null;
     this._showSettings = false;
     this._showRegistro = false;
+    this._menuUnico = true;   // la pressione lunga sulle righe apre solo il menu del pannello (non quello di hig_titoli)
     this._pending = new Map();
     this._subscribing = null;
     this._reqSeq = 0;
@@ -817,8 +813,7 @@ class AssistentePanel extends HTMLElement {
     this._content = h("div", { class: "scroll", role: "main" });
     this._tabbar = h("nav", { class: "tabbar", "aria-label": "Schede" });
     this._overlay = h("div");
-    this._cmdbar = this._creaLio();
-    this._app = h("div", { class: "app" + (this._narrow ? " narrow" : "") }, this._content, this._tabbar, this._cmdbar, this._overlay);
+    this._app = h("div", { class: "app" + (this._narrow ? " narrow" : "") }, this._content, this._tabbar, this._overlay);
     root.appendChild(style);
     root.appendChild(this._app);
     this._initLargo();
@@ -903,8 +898,8 @@ class AssistentePanel extends HTMLElement {
         this._foglio(v.id ? "Modifica accantonamento" : "Nuovo accantonamento", (c2, chiudi2) => {
           c2.appendChild(nome); c2.appendChild(perc); c2.appendChild(conto);
           const salva = h("button", { class: "btn" }, "Salva");
-          c2.appendChild(h("div", { class: "btn-row" }, salva, v.id ? h("button", { class: "btn danger", onclick: () => this._azione(document.createElement("button"), () => this.call("accantonamento_elimina", { id: v.id }), "Accantonamento tolto.", () => { this._apriAccantonamenti(); }) }, "Elimina") : null));
-          salva.addEventListener("click", () => this._azione(salva, () => this.call("accantonamento_salva", { id: v.id || "", nome: nome.value, perc: String(perc.value).replace(",", "."), conto: conto.value, conto_nome: conto.selectedOptions && conto.selectedOptions[0] ? conto.selectedOptions[0].textContent : "" }), "Salvato.", () => { this._apriAccantonamenti(); }));
+          c2.appendChild(h("div", { class: "btn-row" }, salva, v.id ? h("button", { class: "btn danger", onclick: async () => { const si = await this._conferma({ titolo: "Eliminare l'accantonamento?", pericolo: true, conferma: "Elimina", testo: "Smetto di mettere da parte questa percentuale. I soldi già nel salvadanaio restano dove sono.", dettagli: [v.nome || ""] }); if (si) this._azione(document.createElement("button"), () => this.call("accantonamento_elimina", { id: v.id, conferma: true }), "Accantonamento tolto.", () => { this._apriAccantonamenti(); }); } }, "Elimina") : null));
+          salva.addEventListener("click", () => this._azione(salva, () => this.call("accantonamento_salva", { conferma: true, id: v.id || "", nome: nome.value, perc: String(perc.value).replace(",", "."), conto: conto.value, conto_nome: conto.selectedOptions && conto.selectedOptions[0] ? conto.selectedOptions[0].textContent : "" }), "Salvato.", () => { this._apriAccantonamenti(); }));
         });
       };
       const disegna = (d) => {
@@ -1158,53 +1153,17 @@ class AssistentePanel extends HTMLElement {
   }
   _viewPostaLargo() { this._viewSplit("posta"); }
 
-  /* Pulsante tondo di Lio: tocco = apre per scrivere o parlare; pressione lunga = parli, al rilascio Lio risponde. */
-  _creaLio() {
-    const btn = h("button", { class: "lio-fab", "aria-label": "Lio: tocca per scrivere o parlare, tieni premuto per parlare" }, icon("chat", 26));
-    let timer = null, lungo = false, attivo = false, x0 = 0, y0 = 0;
-    const cl = (m) => { try { btn.classList[m]("premuto"); } catch (e) { /* ok */ } };
-    const fine = (annulla) => {
-      clearTimeout(timer); timer = null;
-      cl("remove");
-      if (!attivo) return;
-      attivo = false;
-      if (lungo) { lungo = false; if (this._chiediFinisci) this._chiediFinisci(); return; }
-      if (!annulla && !(EXTRA && EXTRA.tocco(this, W))) this._apriChiedi();
-    };
-    btn.addEventListener("pointerdown", (ev) => {
-      attivo = true; lungo = false; x0 = ev.clientX; y0 = ev.clientY;
-      try { btn.setPointerCapture(ev.pointerId); } catch (e) { /* ok */ }
-      // se il microfono era gia' consentito lo preparo subito: iPhone lo permette solo vicino al tocco
-      try {
-        if (localStorage.getItem("lio_mic_ok") === "1" && W.navigator.mediaDevices) {
-          const AC = W.AudioContext || W.webkitAudioContext;
-          if (AC) { this._acPre = new AC(); if (this._acPre.resume) this._acPre.resume(); }
-          this._micOttieni(W.navigator.mediaDevices).catch(() => {});
-        }
-      } catch (e) { /* ok */ }
-      timer = setTimeout(() => {
-        lungo = true; cl("add");
-        try { if (W.navigator.vibrate) W.navigator.vibrate(15); } catch (e) { /* ok */ }
-        this._apriChiedi({ ascolta: true });
-      }, 450);
-    });
-    btn.addEventListener("pointermove", (ev) => { if (timer && (Math.abs(ev.clientX - x0) > 12 || Math.abs(ev.clientY - y0) > 12)) fine(true); });
-    btn.addEventListener("pointerup", () => fine(false));
-    btn.addEventListener("pointercancel", () => fine(true));
-    btn.addEventListener("contextmenu", (ev) => ev.preventDefault());
-    btn.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); this._apriChiedi(); } });
-    return btn;
-  }
-
   _drawTabs() {
     clear(this._tabbar);
-    const voci = [["oggi", "Oggi"], ["posta", "Posta"], ["wallet", "Soldi"]];
+    const voci = [["oggi", "Oggi"], ["posta", "Posta"], ["wallet", "Soldi"], ["casa", "Casa"]];
     for (const [id, nome] of voci) {
       const attivo = !this._showSettings && !this._detailId && this._tab === id;
+      const n = id === "oggi" ? Number(this._nProposte || 0) : 0;
+      const aria = n ? nome + ", " + n + (n === 1 ? " proposta aperta" : " proposte aperte") : nome;
       this._tabbar.appendChild(h("button", {
-        class: "tab", "aria-label": nome, "aria-current": attivo ? "page" : null,
-        onclick: () => { this._showSettings = false; this._showCasa = false; this._detailId = null; if (id === "posta") this._postaElenco = false; this._go(id); },
-      }, icon(id), nome));
+        class: "tab", "aria-label": aria, "aria-current": attivo ? "page" : null,
+        onclick: () => { this._showSettings = false; this._detailId = null; if (id === "posta") this._postaElenco = false; this._go(id); },
+      }, icon(id), nome, n ? h("span", { class: "tab-badge", "aria-hidden": "true", text: n > 9 ? "9+" : String(n) }) : null));
     }
   }
 
@@ -1218,7 +1177,6 @@ class AssistentePanel extends HTMLElement {
     clear(this._content);
     this._content.scrollTop = scroll0;
     if (morbido && scroll0) for (const ms of [60, 200, 500, 1000]) setTimeout(() => { if (this._content && this._tab === tab) this._content.scrollTop = scroll0; }, ms);
-    if (this._showCasa && !this._showSettings) return this._viewCasa();
     if (this._showSettings && this._showRegistro) return this._viewRegistro();
     if (this._showSettings) return this._viewImpostazioni();
     this._detPane = null;
@@ -1230,6 +1188,7 @@ class AssistentePanel extends HTMLElement {
     if (tab === "oggi") this._viewOggi();
     else if (tab === "posta") this._viewPosta();
     else if (tab === "agenda") this._viewAgenda();
+    else if (tab === "casa") this._viewCasa();
     else if (tab === "wallet") this._viewWallet();
     else this._viewOggi();
   }
@@ -1282,15 +1241,15 @@ class AssistentePanel extends HTMLElement {
       this._vaiNav(dx < 0 ? 1 : -1);
     }, { passive: true });
   }
+  _impApri(sez) { this._showSettings = true; this._showRegistro = false; this._impSez = sez || null; this._detailId = null; this._go(this._tab); }
   _apriImpostazioni() { this._showSettings = true; this._showRegistro = false; this._impSez = null; this._detailId = null; this._go(this._tab); }
 
   /* -- pezzi comuni ----------------------------------------------------- */
-  _head(eyebrow, titolo, conImpostazioni, conVoce) {
+  _head(eyebrow, titolo, conImpostazioni) {
     const imp = conImpostazioni ? h("button", { class: "icon-btn", "aria-label": "Impostazioni", onclick: () => this._apriImpostazioni() }, icon("impostazioni", 22)) : null;
-    const voce = conVoce ? h("button", { class: "icon-btn", "aria-label": "Parla all'assistente", onclick: () => this._apriChiedi({ ascolta: true }) }, icon("microfono", 22)) : null;
-    const foto = conImpostazioni ? h("button", { class: "icon-btn", "aria-label": "Fotografa un documento", onclick: () => this._apriDocumento() }, icon("fotocamera", 22)) : null;
-    const chat = conImpostazioni ? h("button", { class: "icon-btn", "aria-label": "Lio: scrivi, parla o aggiungi", onclick: () => { if (!(EXTRA && EXTRA.tocco(this, W))) this._apriChiedi(); } }, icon("chat", 22)) : null;
-    const bottoni = [chat, imp].filter(Boolean);   // microfono e fotocamera stanno nel foglio del pulsante tondo
+    // unico ingresso della chat: da li' si scrive, si parla (microfono) e con "+" si fotografa un documento o si appunta
+    const chat = conImpostazioni ? h("button", { class: "icon-btn", "aria-label": "Chiedi a Lio: scrivi o parla", onclick: () => this._apriChiedi() }, icon("chat", 22)) : null;
+    const bottoni = [chat, imp].filter(Boolean);
     return h("header", { class: "head" },
       h("div", { class: "t" }, eyebrow ? h("div", { class: "eyebrow", text: eyebrow }) : null, h("h1", { text: titolo })),
       bottoni.length > 1 ? h("div", { style: "display:flex;gap:8px" }, ...bottoni) : (bottoni[0] || null));
@@ -1367,6 +1326,17 @@ class AssistentePanel extends HTMLElement {
     setTimeout(togli, 8000);
   }
 
+  /* Avviso generico con "Annulla": `annulla` e' una funzione che rimette le cose com'erano. */
+  _toastConAnnulla(testo, annulla) {
+    let t;
+    const togli = () => { if (t && t.parentNode) t.parentNode.removeChild(t); };
+    const ann = h("button", { class: "toast-btn", "aria-label": "Annulla: " + testo, text: "Annulla" });
+    ann.addEventListener("click", async () => { ann.disabled = true; try { await annulla(); togli(); } catch (e) { togli(); this._toast(e.message); } });
+    t = h("div", { class: "toast", role: "status" }, h("span", { text: testo + " " }), ann);
+    this._overlay.appendChild(t);
+    setTimeout(togli, 8000);
+  }
+
   /* Conferma esplicita: nessuna azione parte senza un tocco su "Conferma". */
   _conferma({ titolo, testo, dettagli, conferma, pericolo }) {
     const text = testo;
@@ -1437,6 +1407,26 @@ class AssistentePanel extends HTMLElement {
     el.addEventListener("click", (e) => { if (scattato) { e.stopImmediatePropagation(); e.preventDefault(); scattato = false; } }, true);
   }
 
+  /* Menu a pressione lunga di una riga di Posta (l'unico): scorciatoie Archivia / Non mi interessa, poi le altre. */
+  _menuMail(x, onApri, dopo) {
+    const voci = [
+      { nome: "Apri", fn: onApri },
+      { nome: "Archivia", fn: () => this._archivia(h("button", {}), [x.key], dopo) },
+      { nome: "Non mi interessa", fn: () => this._nonInteressa(h("button", {}), [x.key], dopo) },
+      { nome: "Rimanda", fn: () => this._rimanda("m:" + x.key, dopo) },
+    ];
+    if (x.pratica_id) voci.push({ nome: "Chiudi la pratica", fn: async () => {
+      const si = await this._conferma({ titolo: "Chiudere la pratica?", conferma: "Chiudi", testo: "La segno come risolta. La mail non si sposta.", dettagli: [x.titolo || ""] });
+      if (si) this._azione(h("button", {}), () => this.call("chiudi", { id: Number(x.pratica_id), conferma: true }), "Pratica chiusa.", dopo);
+    } });
+    voci.push({ nome: "Cestina", pericolo: true, fn: async () => {
+      const si = await this._conferma({ titolo: "Cestinare la mail?", pericolo: true, conferma: "Sposta nel cestino",
+        testo: "Va in «Posta eliminata» di Outlook. Non viene cancellata per sempre: la puoi recuperare da Outlook. La pratica collegata si chiude.", dettagli: [x.titolo || ""] });
+      if (si) this._azione(h("button", {}), () => this.call("mail_cestina", { keys: [x.key], conferma: true }), "Mail nel cestino.", dopo);
+    } });
+    this._foglioAzioni(x.titolo || "Mail", voci);
+  }
+
   _menuPratica(card, onApri) {
     this._foglioAzioni(card.titolo || "Pratica", [
       { nome: "Apri", fn: onApri },
@@ -1447,7 +1437,7 @@ class AssistentePanel extends HTMLElement {
       } },
       { nome: "Non attinente: togli", fn: async () => {
         const si = await this._conferma({ titolo: "Togliere la pratica?", pericolo: true, conferma: "Togli", testo: "Non c'entra con te (per esempio una mail promozionale). La tolgo dall'elenco e azzero importo e scadenza. La mail non viene spostata né cancellata.", dettagli: [card.titolo || ""] });
-        if (si) this._azione(h("button", {}), () => this.call("non_attinente", { id: Number(card.id) }), "Tolta.", () => this._go(this._tab));
+        if (si) this._azione(h("button", {}), () => this.call("non_attinente", { id: Number(card.id), conferma: true }), "Tolta.", () => this._go(this._tab));
       } },
     ]);
   }
@@ -1593,7 +1583,7 @@ class AssistentePanel extends HTMLElement {
     sec.appendChild(h("p", { class: "sintesi", text: (c.titolo || "(senza titolo)") + (c.importo !== null && c.importo !== undefined && c.importo !== "" ? ", " + euro(c.importo) : "") }));
     if (quando) sec.appendChild(h("p", { class: "sub" + (g !== null && g < 0 ? " rosso" : ""), text: quando }));
     const apri = h("button", { class: "btn primary", "aria-label": "Apri: " + (c.titolo || "la pratica"), onclick: () => this._apriDettaglio(c.id, lista) }, "Apri");
-    const fatto = h("button", { class: "btn plain", "aria-label": "Fatto: " + (c.titolo || "la pratica") }, "Fatto");
+    const fatto = h("button", { class: "btn plain", "aria-label": "Chiudi: " + (c.titolo || "la pratica") }, "Chiudi");
     fatto.addEventListener("click", async () => {
       const si = await this._conferma({ titolo: "Chiudere la pratica?", conferma: "Chiudi", testo: "La segno come risolta. La mail non si sposta.", dettagli: [c.titolo || ""] });
       if (si) this._azione(fatto, () => this.call("chiudi", { id: Number(c.id), conferma: true }), "Pratica chiusa.", () => this._go(this._tab));
@@ -1603,34 +1593,9 @@ class AssistentePanel extends HTMLElement {
     return sec;
   }
 
-  /* Casa: tre azioni sicure dai comandi gia' consentiti, piu' "Altro" che apre Lio. Se la casa non e' configurata, solo "Altro". */
-  /* Casa: una voce in Oggi che apre la schermata (stile app Casa). Se Lio non ha il permesso di vedere nulla, la voce resta ma invita a Impostazioni. */
-  _casaOggi(box) {
-    const gen = this._gen;
-    const riga = this._rigaVoce("Casa", "Luci, tapparelle, clima", "", () => this._apriCasa(), null, ["casa", "#FFB340"]);
-    box.appendChild(h("div", { class: "list" }, riga));
-    this.call("lio_casa_rapido").then((r) => {
-      if (gen !== this._gen || !r) return;
-      if (r.vuota) { riga._ss.textContent = "Scegli cosa può vedere Lio"; return; }
-      const ri = r.riepilogo;
-      const ss = riga._ss;
-      if (ss && ri && typeof ri === "object") {
-        const pezzi = [];
-        const nl = Number(ri.n_luci_accese || 0);
-        pezzi.push(nl ? nl + (nl === 1 ? " luce accesa" : " luci accese") : "Luci spente");
-        const t0 = (ri.temperature || [])[0];
-        if (t0 && Number.isFinite(Number(t0.valore))) pezzi.push(String(Math.round(Number(t0.valore) * 10) / 10).replace(".", ",") + " " + (t0.unita || "°C"));
-        ss.textContent = pezzi.join(" · ");
-      }
-    }, () => {});
-  }
-
-  _apriCasa() { this._showCasa = true; this._showSettings = false; this._detailId = null; this._go(this._tab); }
-
   _viewCasa() {
     const box = h("div", { class: "page" });
     this._content.appendChild(box);
-    box.appendChild(h("button", { class: "back", "aria-label": "Torna a Oggi", onclick: () => { this._showCasa = false; this._go("oggi"); } }, icon("indietro", 22), "Oggi"));
     const corpo = h("div", { class: "casa-corpo" });
     box.appendChild(corpo);
     const gen = this._gen;
@@ -1644,29 +1609,11 @@ class AssistentePanel extends HTMLElement {
       return EXTRA.apriCasa(h, corpo, (cmd, a) => this.call(cmd, a), {
         copia: k ? k.dati : null,
         salvaCopia: (d) => { if (c) c.salva("casa_home", {}, d); },
-        onImpostazioni: () => { this._showCasa = false; this._impSez = "casa"; this._go("impostazioni"); } }, this);
+        approva: async (v, cmd, btn, dopo) => { const m = await caricaCentro(this); const call = (x, y) => this.call(x, y); if (m && m.approvaProposta) m.approvaProposta(this, call, v, cmd, btn, dopo); else { try { await call(cmd, { id: v.id, conferma: true }); } catch (e) { this._toast("Non riesco adesso."); } dopo(); } },
+        ignora: async (v, cmd, btn, dopo) => { const m = await caricaCentro(this); const call = (x, y) => this.call(x, y); if (m && m.ignoraProposta) m.ignoraProposta(this, call, v, cmd.replace("approva", "rifiuta"), btn, dopo); else { try { await call(cmd, { id: v.id, conferma: true }); } catch (e) { this._toast("Non riesco adesso."); } dopo(); } },
+        onImpostazioni: () => this._impApri("casa"),
+        apriCentro: () => this._apriCentro("proposte") }, this);
     }).then((ok) => { if (!ok) nonDisp(); }, nonDisp);
-  }
-
-  _foglioAttivita() {
-    this._foglio("Cosa ha fatto Lio", (corpo) => {
-      corpo.appendChild(this._spinner());
-      this.call("registro", { limit: 8 }).then((r) => {
-        clear(corpo);
-        const righe = (r && r.righe) || [];
-        if (!righe.length) { corpo.appendChild(this._msg("Per ora niente.")); }
-        else corpo.appendChild(h("div", { class: "list" }, righe.map((x) => h("div", { class: "row" }, h("span", { class: "m" },
-          h("span", { class: "tt", text: ETICHETTE_REGISTRO[x.tipo] || String(x.tipo || "").replace(/_/g, " ") }),
-          h("span", { class: "ss", text: (x.dettaglio || "") + (x.quando ? " · " + String(x.quando).slice(11, 16) : "") }))))));
-        const ann = h("button", { class: "btn plain" }, "Annulla l'ultimo spostamento");
-        ann.addEventListener("click", async () => {
-          const si = await this._conferma({ titolo: "Annullare l'ultimo spostamento?", conferma: "Annulla spostamento", testo: "Rimetto la mail in Posta in arrivo e riapro la pratica. Si può fare solo entro 10 minuti." });
-          if (si) this._azione(ann, () => this.call("annulla_ultimo", { conferma: true }), "Fatto.", () => this._go(this._tab));
-        });
-        corpo.appendChild(h("div", { class: "btn-row" }, ann,
-          h("button", { class: "btn plain", onclick: () => { clear(this._overlay); this._showSettings = true; this._showRegistro = true; this._go(this._tab); } }, "Vedi tutto")));
-      }, (e) => { clear(corpo); corpo.appendChild(this._msg(e.message, true)); });
-    });
   }
 
   _viewOggi(dest) {
@@ -1678,14 +1625,14 @@ class AssistentePanel extends HTMLElement {
         const gen = this._gen;
         const t = (home && home.today) || {};
         const st = (home && home.status) || null;
-        b.appendChild(this._head(dataLunga(t.data), (t.saluto_ora || "Ciao") + (t.nome ? ", " + t.nome : ""), true, true));
+        b.appendChild(this._head(dataLunga(t.data), (t.saluto_ora || "Ciao") + (t.nome ? ", " + t.nome : ""), true));
         // avvisi di sistema: una striscia sottile
         const avvisi = h("div", { class: "dec" });
         b.appendChild(avvisi);
         if (st && st.outlook_collegato === false) {
           avvisi.appendChild(h("div", { class: "avviso", role: "status" },
             h("div", { class: "m" }, h("b", { text: "Outlook non collegato" }), h("span", { text: "Non leggo la posta. Controlla la notifica con il codice." })),
-            h("button", { class: "btn", onclick: () => { this._impSez = "collegamenti"; this._go("impostazioni"); } }, "Sistema")));
+            h("button", { class: "btn", onclick: () => this._impApri("collegamenti") }, "Sistema")));
         }
         // 1) una sola cosa: Adesso
         b.appendChild(this._cardAdesso(t));
@@ -1694,10 +1641,6 @@ class AssistentePanel extends HTMLElement {
         b.appendChild(schedeLio);
         this._lioSchede(schedeLio, "oggi");
         this._cardProposte(schedeLio);
-        // 3) Casa
-        const casa = h("section", { class: "sec" });
-        b.appendChild(casa);
-        this._casaOggi(casa);
         // 4) Poi: posta, soldi, da comprare, scadenze
         const poi = h("section", { class: "sec", "aria-label": "Poi" }, h("div", { class: "eyebrow", text: "Poi" }));
         const slot = { mail: h("div", { class: "list" }), soldi: h("div", { class: "list" }), spesa: h("div", { class: "list" }), scad: h("div", { class: "list" }), cons: h("div", { class: "list" }) };
@@ -1749,7 +1692,9 @@ class AssistentePanel extends HTMLElement {
             corpo.appendChild(h("div", { class: "list" }, scadenze.slice(0, 20).map((c) => this._riga(c, () => { chiudi(); this._apriDettaglio(c.id, lista); }))));
           }), null, ["agenda", "#FF9E9E"]));
         }
-        // 5) Oggi e Stasera: solo calendario principale; le agende altrui non si vedono qui
+        // 5) Agenda: riga sempre presente; sotto, se ci sono, gli impegni di oggi e di stasera (solo calendario principale)
+        const rigaAg = this._rigaVoce("Agenda", "Impegni e scadenze", "", () => this._go("agenda"), null, ["agenda", "#FF9E9E"]);
+        b.appendChild(h("section", { class: "sec" }, h("div", { class: "list" }, rigaAg)));
         const agBox = h("div", { class: "dec" });
         b.appendChild(agBox);
         this._datiAgenda().then((d) => {
@@ -1757,6 +1702,7 @@ class AssistentePanel extends HTMLElement {
           const k = giornoChiave(new Date());
           const adesso = Date.now();
           const ev = d.eventi.filter((e) => giornoChiave(e.s) === k && !e.altri && (e.tuttoGiorno || (e.f ? e.f.getTime() : e.s.getTime() + 3600000) >= adesso)).sort((a, c) => a.s - c.s);
+          rigaAg._ss.textContent = ev.length ? ev.length + (ev.length === 1 ? " impegno oggi" : " impegni oggi") : "Niente in agenda oggi";
           if (!ev.length) return;
           const sera = (e) => !e.tuttoGiorno && e.s.getHours() >= 18;
           const gruppo = (titolo, lista) => {
@@ -1767,11 +1713,7 @@ class AssistentePanel extends HTMLElement {
           };
           gruppo("Oggi", ev.filter((e) => !sera(e)));
           gruppo("Stasera", ev.filter(sera));
-          agBox.appendChild(h("button", { class: "link", onclick: () => this._go("agenda") }, "Tutta l'agenda"));
         }).catch(() => {});
-        // 6) cosa ha fatto Lio
-        b.appendChild(h("section", { class: "sec" }, h("div", { class: "eyebrow", text: "Lio" }),
-          h("div", { class: "list" }, this._rigaVoce("Cosa ha fatto Lio", "Ultime azioni, con annulla", "", () => this._foglioAttivita(), null, ["lista", "#B9A7FF"]))));
         b.appendChild(h("div", { class: "pratica-fondo" }));
       }, "oggi");
   }
@@ -1783,6 +1725,7 @@ class AssistentePanel extends HTMLElement {
     LETTURA.then((L) => (L ? L.elencoProposte((c, a) => this.call(c, a)) : null)).then((r) => {
       if (!r) return;
       const n = r.voci.length;
+      if (this._nProposte !== n) { this._nProposte = n; this._drawTabs(); }
       if (gen !== this._gen || !n) return;
       const l = h("div", { class: "list" }, this._rigaVoce("Lio ha " + n + (n === 1 ? " cosa" : " cose") + " da farti guardare", "Proposte da approvare o ignorare", "", () => this._apriCentro("proposte"), "centro-proposte", ["lampo", "var(--accent)"]));
       box.insertBefore(h("section", { class: "sec" }, l), box.firstChild);
@@ -1900,7 +1843,7 @@ class AssistentePanel extends HTMLElement {
           [h("button", { class: "btn primary", onclick: () => this._go("wallet") }, "Controlla")], () => this._go("wallet")));
       }
       for (const bo of (d.bollette || [])) {
-        voci.push(this._rigaDec("Bolletta", bo.titolo, bo.testo, [h("button", { class: "btn primary", onclick: () => this._apriDettaglio("bollette") }, "Vedi")], () => this._apriDettaglio("bollette")));
+        voci.push(this._rigaDec("Bolletta", bo.titolo, bo.testo, [h("button", { class: "btn primary", onclick: () => this._go("wallet") }, "Soldi")], () => this._go("wallet")));
       }
       for (const rb of (d.rimbalzi || [])) {
         const dove = avvisi || box;
@@ -1947,7 +1890,7 @@ class AssistentePanel extends HTMLElement {
         const no = h("button", { class: "btn plain" }, "No grazie");
         si.addEventListener("click", async () => {
           const ok = await this._conferma({ titolo: "Spostare da sola?", conferma: "Attiva", testo: "Da ora sposto da sola le mail delle pratiche chiuse nelle cartelle che ti propongo. Non cancello niente e puoi annullare ogni spostamento." });
-          if (ok) this._azione(si, () => this.call("settings_set", { key: "auto_move", value: true }), "Fatto: da ora le sposto da sola.", dopo); else dopo();
+          if (ok) this._azione(si, () => this.call("settings_set", { key: "auto_move", value: true, conferma: true }), "Fatto: da ora le sposto da sola.", dopo); else dopo();
         });
         no.addEventListener("click", () => this._azione(no, () => this.call("fiducia_rifiuta", { tipo: off.tipo, conferma: true }), "Ok, non te lo richiedo.", dopo));
         voci.push(this._rigaDec("Posso fare di pi\u00F9", off.testo, "", [si, no], null));
@@ -2005,13 +1948,10 @@ class AssistentePanel extends HTMLElement {
           lio ? h("p", { class: "sub", text: lio }) : null);
         const rispondi = h("button", { class: "btn primary", "aria-label": "Rispondi: " + c.titolo, onclick: () => this._apriDettaglio(idx, ordine) }, "Rispondi");
         const dopo = h("button", { class: "btn plain", "aria-label": "Rimanda: " + c.titolo, onclick: () => this._rimanda("m:" + c.key, rinfresca) }, "Dopo");
-        const cest = h("button", { class: "btn danger", "aria-label": "Cestina: " + c.titolo }, "Cestina");
-        cest.addEventListener("click", async () => {
-          const si = await this._conferma({ titolo: "Cestinare la mail?", pericolo: true, conferma: "Sposta nel cestino",
-            testo: "Va in «Posta eliminata» di Outlook. Non viene cancellata per sempre: la puoi recuperare da Outlook. La pratica collegata si chiude.", dettagli: [c.titolo || ""] });
-          if (si) this._azione(cest, () => this.call("mail_cestina", { keys: [c.key], conferma: true }), "Mail nel cestino.", rinfresca);
-        });
-        card.appendChild(h("div", { class: "btn-row" }, rispondi, dopo, cest));
+        const arch = h("button", { class: "btn plain", "aria-label": "Archivia: " + c.titolo, onclick: () => this._archivia(arch, [c.key], rinfresca) }, "Archivia");
+        const noi = h("button", { class: "btn plain", "aria-label": "Non mi interessa: " + c.titolo, onclick: () => this._nonInteressa(noi, [c.key], rinfresca) }, "Non mi interessa");
+        card.appendChild(h("div", { class: "btn-row" }, rispondi, arch, dopo));
+        card.appendChild(h("div", { class: "btn-row" }, noi));
         b.appendChild(card);
         if (c.nuovo) b.appendChild(this._nuovoMittente(c, rinfresca));
       }
@@ -2046,6 +1986,7 @@ class AssistentePanel extends HTMLElement {
           cp.appendChild(h("div", { class: "list" }, rimandate.map((x) => this._rigaVoce(x.titolo || "(senza oggetto)", x.mittente || "", this._dopoQuando("m:" + x.key), () => { chiudi(); this._apriDettaglio(x.pratica_id ? x.pratica_id : "m:" + x.key); }))));
         })));
       }
+      altro.appendChild(this._rigaVoce("Mittenti che non ti interessano", "Le mail di chi hai scartato: li puoi riprendere", "", () => this._apriMittentiScartati(rinfresca)));
       altro.appendChild(this._rigaVoce("Pratiche aperte", "Restano aperte finché non le chiudi tu", "", () => this._foglio("Pratiche aperte", (cp, chiudi) => {
         cp.appendChild(this._spinner());
         this.call("pratiche", { filtro: "aperte", q: "", limit: 60 }).then((r) => {
@@ -2146,13 +2087,15 @@ class AssistentePanel extends HTMLElement {
         return riga;
       }
       const rb = x.rimbalzo || null;
-      return h("button", { class: "row" + (rb ? " rimbalzo" : ""), "data-id": String(idx), "aria-label": x.etichetta + ": " + x.titolo, onclick: apri },
+      const rigaM = h("button", { class: "row" + (rb ? " rimbalzo" : ""), "data-id": String(idx), "data-mkey": String(x.key), "aria-label": x.etichetta + ": " + x.titolo, onclick: apri },
         h("span", { class: "dot s-" + (x.semaforo || "x"), "aria-hidden": "true" }),
         h("span", { class: "m" }, h("span", { class: "tt", text: x.titolo }),
           h("span", { class: "ss", text: rb ? (rb.destinatario ? "A " + rb.destinatario + ": " : "") + (rb.motivo || "") : sotto })),
         rb ? h("span", { class: "badge danger", text: "Non consegnata" }) : null,
         x.semaforo === "salvare" ? h("span", { class: "badge", text: "Da salvare" }) : null,
         x.scadenza ? h("span", { class: "badge", text: dataBreve(x.scadenza) }) : null);
+      this._tocoLungo(rigaM, () => this._menuMail(x, apri, () => carica()));
+      return rigaM;
     };
     const carica = () => this._carica(lista,
       () => this.call("mail", { filtro: this._filtro, q: this._q, limit: 100 }),
@@ -2431,8 +2374,8 @@ class AssistentePanel extends HTMLElement {
     const corpo = h("div", { class: "sec" });
     const saldoBox = h("div", { class: "sec" });
     const prop = h("div", { class: "sec" });
-    const usciteBox = h("div", { class: "sec" });
-    let vociPagare = [];
+    const rigaBollette = this._rigaVoce("Bollette", "Da pagare, scadenze, costi e confronto offerte", "", () => this._apriDettaglio("bollette"), null, ["wallet", "#FFC46B"]);
+    rigaBollette.setAttribute("aria-label", "Apri le bollette");
     const ver = h("div", { class: "sec" });
     const etichetteTesto = (x) => ((x.etichette || []).length ? " \u00B7 #" + x.etichette.map((e) => e.nome).join(" #") : "");
     const caricaVerifica = () => this._carica(ver, () => this.call("wallet_verifica"), (el, b) => {
@@ -2475,25 +2418,13 @@ class AssistentePanel extends HTMLElement {
             h("button", { class: "btn plain", "aria-label": "Fai diventare regola " + (x.desc || "questa spesa"), onclick: () => this._regolaDaMovimento(x) }, "Regola"))))));
       ver.appendChild(dettaglio);
     });
-    /* Da pagare: le bollette da pagare e le pratiche aperte con importo e scadenza, dalle scadenze piu' vicine (senza doppioni). */
-    const apriPagare = () => this._foglio("Da pagare", (cp, chiudi) => {
-      const lista = vociPagare.filter((v) => v.fonte === "pratica").map((v) => v.id);
-      cp.appendChild(h("div", { class: "list" }, vociPagare.map((v) => {
-        const quando = v.scadenza ? (v.giorni !== null && v.giorni < 0 ? "scaduta il " : "scade ") + dataBreve(v.scadenza) : "";
-        const sotto = [quando, v.mittente].filter(Boolean).join(" \u00B7 ");
-        const apri = v.fonte === "bolletta" ? () => { chiudi(); this._sheetBolletta(v.bolletta, caricaPagare); } : () => { chiudi(); this._apriDettaglio(v.id, lista); };
-        return this._rigaVoce(v.titolo || "(senza titolo)", sotto, euro(v.importo), apri, v.fonte === "pratica" ? v.id : null);
-      })));
-      cp.appendChild(h("button", { class: "link", onclick: () => { chiudi(); this._apriDettaglio("bollette"); } }, "Apri Bollette"));
-    });
+    /* Bollette: una sola porta, qui in Soldi. Il riepilogo di cio' che c'e' da pagare compare sotto il titolo della riga. */
     const caricaPagare = () => {
       const gen = this._gen;
       this.call("pagamenti_prossimi", { limite: 40 }).then((d) => {
         if (gen !== this._gen) return;
-        clear(usciteBox);
-        vociPagare = (d && d.voci) || [];
-        if (!vociPagare.length) return;
-        usciteBox.appendChild(h("div", { class: "list" }, this._rigaVoce("Uscite previste", vociPagare.length + (vociPagare.length === 1 ? " pagamento da fare" : " pagamenti da fare"), euro((d && d.totale) || 0), apriPagare)));
+        const n = ((d && d.voci) || []).length;
+        if (n && rigaBollette._ss) rigaBollette._ss.textContent = n + (n === 1 ? " pagamento da fare" : " pagamenti da fare") + " \u00B7 " + euro((d && d.totale) || 0);
       }, () => {});
     };
     const carica = () => {
@@ -2621,12 +2552,10 @@ class AssistentePanel extends HTMLElement {
     trova.appendChild(esito);
     page.appendChild(this._head(null, "Soldi", true));
     page.appendChild(saldoBox);
-    page.appendChild(usciteBox);
     page.appendChild(h("div", { class: "sec" }, h("div", { class: "list" }, this._rigaVoce("Accantonamenti", "Una % dello stipendio da mettere da parte", "", () => this._apriAccantonamenti()))));
     page.appendChild(ver);
     page.appendChild(corpo);
-    page.appendChild(h("div", { class: "list" }, h("button", { class: "row", "aria-label": "Apri le bollette", onclick: () => this._apriDettaglio("bollette") },
-      h("span", { class: "m" }, h("span", { class: "tt", text: "Bollette" }), h("span", { class: "ss", text: "Da pagare, scadenze, costi e confronto offerte" })))));
+    page.appendChild(h("div", { class: "sec" }, h("div", { class: "list" }, rigaBollette)));
     const strumenti = this._blocco("Strumenti", false);
     strumenti.corpo.appendChild(h("div", { class: "btn-row" }, cerca));
     strumenti.corpo.appendChild(prop);
@@ -2652,6 +2581,7 @@ class AssistentePanel extends HTMLElement {
       b.appendChild(h("div", { class: "card" }, h("div", { class: "lbl", text: "Da pagare" }),
         h("div", { class: "big", text: euro(r.da_pagare || 0) }),
         h("div", { class: "kv", text: (r.n_da_pagare || 0) + ((r.n_da_pagare || 0) === 1 ? " bolletta" : " bollette") + (r.scadute ? " \u00B7 " + r.scadute + " gi\u00E0 scadute" : "") })));
+      b.appendChild(h("div", { class: "list" }, this._rigaVoce("Uscite previste", "Bollette e pratiche con una scadenza in arrivo", "", () => this._foglioUscite(ricarica))));
       const cerca = h("button", { class: "btn plain" }, sc.stato === "in_corso" ? "Cerco nella posta\u2026" : "Cerca nella posta");
       cerca.disabled = sc.stato === "in_corso";
       cerca.addEventListener("click", () => {
@@ -2717,11 +2647,40 @@ class AssistentePanel extends HTMLElement {
     ricarica();
   }
 
+  /* Uscite previste: bollette da pagare e pratiche aperte con importo e scadenza, dalle piu' vicine (senza doppioni). */
+  _foglioUscite(ricarica) {
+    this._foglio("Uscite previste", (cp, chiudi) => {
+      cp.appendChild(this._spinner());
+      this.call("pagamenti_prossimi", { limite: 40 }).then((d) => {
+        clear(cp);
+        const voci = (d && d.voci) || [];
+        if (!voci.length) { cp.appendChild(this._msg("Niente da pagare nei prossimi giorni.")); return; }
+        const lista = voci.filter((v) => v.fonte === "pratica").map((v) => v.id);
+        cp.appendChild(h("div", { class: "list" }, voci.map((v) => {
+          const quando = v.scadenza ? (v.giorni !== null && v.giorni < 0 ? "scaduta il " : "scade ") + dataBreve(v.scadenza) : "";
+          const sotto = [quando, v.mittente].filter(Boolean).join(" \u00B7 ");
+          const apri = v.fonte === "bolletta" ? () => { chiudi(); this._sheetBolletta(v.bolletta, ricarica); } : () => { chiudi(); this._apriDettaglio(v.id, lista); };
+          return this._rigaVoce(v.titolo || "(senza titolo)", sotto, euro(v.importo), apri, v.fonte === "pratica" ? v.id : null);
+        })));
+      }, (e) => { clear(cp); cp.appendChild(this._msg(e.message, true)); });
+    });
+  }
+
   _sheetBolletta(x, ricarica) {
     const chiudi = () => clear(this._overlay);
     const vai = (fn, ok) => { chiudi(); this._azione(document.createElement("button"), fn, ok, ricarica); };
     const bt = [];
-    if (x.stato !== "pagata") bt.push(h("button", { class: "btn primary", onclick: () => vai(() => this.call("bolletta_stato", { id: x.id, stato: "pagata" }), "Segnata come pagata.") }, "Segna come pagata"));
+    /* Cambio di stato: prima una conferma, poi un avviso con "Annulla" che rimette lo stato di prima. */
+    const cambiaStato = async (nuovo, titolo, conferma, testo, msg) => {
+      const si = await this._conferma({ titolo, conferma, testo, dettagli: [(x.fornitore || "") + " \u00B7 " + (x.oggetto || "")] });
+      if (!si) { this._sheetBolletta(x, ricarica); return; }
+      const prima = x.stato || "da_pagare";
+      this._azione(document.createElement("button"), () => this.call("bolletta_stato", { id: x.id, stato: nuovo }), "", () => {
+        this._toastConAnnulla(msg, () => this.call("bolletta_stato", { id: x.id, stato: prima }).then(() => { this._toast("Rimessa com'era."); ricarica(); }));
+        ricarica();
+      });
+    };
+    if (x.stato !== "pagata") bt.push(h("button", { class: "btn primary", onclick: () => cambiaStato("pagata", "Segnare come pagata?", "Segna come pagata", "La tolgo dalle bollette da pagare. Non faccio nessun pagamento: tiene solo il conto.", "Segnata come pagata.") }, "Segna come pagata"));
     else bt.push(h("button", { class: "btn plain", onclick: () => vai(() => this.call("bolletta_stato", { id: x.id, stato: "da_pagare" }), "Rimessa da pagare.") }, "Rimetti da pagare"));
     bt.push(h("button", { class: "btn plain", onclick: async () => {
       chiudi();
@@ -2729,7 +2688,7 @@ class AssistentePanel extends HTMLElement {
         testo: "Salvo una copia degli allegati sul Raspberry, in ordine per anno e tipo. La mail resta dov'\u00E8.", dettagli: [x.fornitore + " \u00B7 " + (x.oggetto || "")] });
       if (si) this._azione(document.createElement("button"), () => this.call("bolletta_archivia", { id: x.id, conferma: true }), "Allegati salvati.", ricarica);
     } }, x.archiviata ? "Salva di nuovo gli allegati" : "Salva gli allegati"));
-    bt.push(h("button", { class: "btn plain", onclick: () => vai(() => this.call("bolletta_stato", { id: x.id, stato: "ignorata" }), "Bolletta nascosta.") }, "Non \u00E8 una bolletta"));
+    bt.push(h("button", { class: "btn plain", onclick: () => cambiaStato("ignorata", "Non è una bolletta?", "Nascondi", "La nascondo dall'elenco delle bollette. Non cancello la mail.", "Bolletta nascosta.") }, "Non \u00E8 una bolletta"));
     if (x.msg_key) bt.push(h("button", { class: "btn plain", onclick: () => { chiudi(); this._apriDettaglio("m:" + x.msg_key); } }, "Apri la mail"));
     bt.push(h("button", { class: "btn plain", onclick: chiudi }, "Chiudi"));
     const righe = [x.oggetto, x.importo !== null ? "Importo: " + euro(x.importo) : null, x.scadenza ? "Scadenza: " + dataBreve(x.scadenza) : null,
@@ -2752,9 +2711,11 @@ class AssistentePanel extends HTMLElement {
     };
     if (an.length) {
       const prepara = h("button", { class: "btn plain" }, x.reclamo ? "Rifai la bozza di reclamo" : "Prepara una bozza di reclamo");
-      prepara.addEventListener("click", () => {
+      prepara.addEventListener("click", async () => {
+        const si = await this._conferma({ titolo: "Preparare la bozza di reclamo?", conferma: "Prepara", testo: "Scrivo il testo da copiare. Non lo invio a nessuno.", dettagli: [x.fornitore || x.oggetto || ""] });
+        if (!si) { this._sheetBolletta(x, ricarica); return; }
         prepara.disabled = true;
-        this.call("bolletta_reclamo", { id: x.id }).then((r) => { prepara.disabled = false; x.reclamo = r.testo; mostraReclamo(r.testo); },
+        this.call("bolletta_reclamo", { id: x.id, conferma: true }).then((r) => { x.reclamo = r.testo; this._sheetBolletta(x, ricarica); },
           (e) => { prepara.disabled = false; this._toast(e.message); });
       });
       bt.unshift(prepara);
@@ -3070,7 +3031,7 @@ class AssistentePanel extends HTMLElement {
         m.ricevuta ? h("div", { class: "kv", text: "Ricevuta: " + dataBreve(m.ricevuta) }) : null,
         h("pre", { class: "body", text: this._pulisciCorpo(m.corpo) || "(testo non disponibile)" })));
       this._sezioneAllegati(b, m, key);
-      const cestina = h("button", { class: "btn danger" }, "Sposta nel cestino");
+      const cestina = h("button", { class: "btn danger" }, "Cestina");
       cestina.addEventListener("click", async () => {
         const si = await this._conferma({ titolo: "Spostare nel cestino?", pericolo: true, conferma: "Sposta nel cestino",
           testo: "L'email va in «Posta eliminata» di Outlook. Non viene cancellata per sempre: la puoi recuperare da Outlook.",
@@ -3742,15 +3703,14 @@ class AssistentePanel extends HTMLElement {
       diversoOggetto ? h("div", { class: "kv", text: "Oggetto: " + m.oggetto }) : null,
       h("pre", { class: "body", text: this._pulisciCorpo(m.corpo) || "(corpo non disponibile)" })));
 
-    let apple = null;
+    let midApple = "";
     if (m.key) {
       const slot = h("div", {});
       b.appendChild(slot);
       this.call("mail_dettaglio", { key: m.key }).then((d) => {
         d = d || {};
         if (slot.isConnected !== false) this._sezioneAllegati(slot, d, m.key);
-        const mid = String(d.message_id || "").replace(/^<|>$/g, "");
-        if (mid && apple) { apple.disabled = false; apple.addEventListener("click", () => { location.href = "message://%3C" + encodeURIComponent(mid) + "%3E"; }); }
+        midApple = String(d.message_id || "").replace(/^<|>$/g, "");
       }).catch(() => {});
     }
 
@@ -3780,26 +3740,40 @@ class AssistentePanel extends HTMLElement {
         dettagli: ["Pratica: " + (c.titolo || ""), "Da: " + (m.da || "")] });
       if (si) this._azione(h("button", {}), () => this.call("cestina", { id, conferma: true }).then((r) => { if (r && r.annulla) this._toastAnnulla("Email nel cestino."); else this._toast("Email nel cestino."); return r; }), "", () => this._tornaHome());
     };
+    const calendario = async () => {
+      const si = await this._conferma({ titolo: "Aggiungere al calendario?", conferma: "Aggiungi", testo: "Metto la scadenza nel tuo calendario.", dettagli: [(c.titolo || "") + (c.scadenza ? " \u00B7 " + dataBreve(c.scadenza) : "")] });
+      if (si) this._azione(h("button", {}), () => this.call("evento", { id, azione: "add" }), "Aggiunta al calendario.", ricarica);
+    };
+    const ignoraScadenza = async () => {
+      const si = await this._conferma({ titolo: "Ignorare la scadenza?", conferma: "Ignora", testo: "Non la metto nel calendario e non te la riproporrò. La pratica resta aperta.", dettagli: [c.titolo || ""] });
+      if (si) this._azione(h("button", {}), () => this.call("evento", { id, azione: "ignore" }), "Ok, niente evento.", ricarica);
+    };
+    const chiudiPratica = async () => {
+      const si = await this._conferma({ titolo: "Chiudere la pratica?", conferma: "Chiudi", testo: "La segno come risolta. La mail non si sposta.", dettagli: [c.titolo || ""] });
+      if (si) this._azione(h("button", {}), () => this.call("chiudi", { id, conferma: true }), "Pratica chiusa.", () => this._tornaHome());
+    };
+    const apriInMail = () => {
+      if (!midApple) { this._toast("Non trovo questa mail in Mail."); return; }
+      location.href = "message://%3C" + encodeURIComponent(midApple) + "%3E";
+    };
+    // barra ridotta: le azioni di tutti i giorni; il resto sta in "Altro", con il cestino (rosso) per ultimo
     const voci = [];
-    voci.push({ id: "chiedi", ico: "chat", corto: "Chiedi", nome: "Chiedi all'assistente su questa mail", fn: () => this._apriChiedi(m.key ? { key: m.key, oggetto: m.oggetto || c.titolo } : null) });
-    if (conScadenza) voci.push({ ico: "agenda", corto: "Cal.", nome: "Aggiungi la scadenza al calendario",
-      fn: () => this._azione(h("button", {}), () => this.call("evento", { id, azione: "add" }), "Aggiunta al calendario.", ricarica) });
+    voci.push({ id: "chiedi", ico: "chat", corto: "Rispondi", nome: "Rispondi con Lio: chiedi all'assistente su questa mail",
+      fn: () => this._apriChiedi(m.key ? { key: m.key, oggetto: m.oggetto || c.titolo, precompila: "Prepara una risposta" } : null) });
     voci.push({ ico: "cartella", corto: "Sposta", nome: p.cartella_proposta ? "Sposta in " + p.cartella_proposta : "Proponi una cartella e sposta", fn: sposta });
-    voci.push({ id: "apple", ico: "mail", corto: "Mail", nome: "Apri in Mail di Apple", disabilitato: true, fn: () => {} });
-    voci.push({ ico: "cestino", corto: "Cestino", nome: "Sposta nel cestino", pericolo: true, fn: cestina });
-    if (c.stato !== "chiusa") voci.push({ ico: "spunta", corto: "Chiudi", nome: "Chiudi la pratica",
-      fn: () => this._azione(h("button", {}), () => this.call("chiudi", { id }), "Pratica chiusa.", () => this._tornaHome()) });
+    if (c.stato !== "chiusa") voci.push({ ico: "spunta", corto: "Chiudi", nome: "Chiudi la pratica", fn: chiudiPratica });
     const extra = [];
-    if (conScadenza) extra.push({ nome: "Ignora la scadenza", fn: () => this._azione(h("button", {}), () => this.call("evento", { id, azione: "ignore" }), "Ok, niente evento.", ricarica) });
+    if (conScadenza) extra.push({ nome: "Aggiungi la scadenza al calendario", fn: calendario });
+    if (m.key) extra.push({ nome: "Apri in Mail", fn: apriInMail });
+    if (conScadenza) extra.push({ nome: "Ignora la scadenza", fn: ignoraScadenza });
     extra.push({ nome: "Non attinente: togli", fn: async () => {
       const si = await this._conferma({ titolo: "Togliere la pratica?", pericolo: true, conferma: "Togli", testo: "Non c'entra con te (per esempio una mail promozionale). La tolgo dall'elenco e azzero importo e scadenza. La mail non viene spostata né cancellata.", dettagli: ["Pratica: " + (c.titolo || "")] });
-      if (si) this._azione(h("button", {}), () => this.call("non_attinente", { id }), "Tolta.", () => this._tornaHome());
+      if (si) this._azione(h("button", {}), () => this.call("non_attinente", { id, conferma: true }), "Tolta.", () => this._tornaHome());
     } });
-    if (extra.length) voci.push({ ico: "altro", corto: "Altro", nome: "Altre azioni", fn: () => this._foglioAzioni("Altre azioni", extra) });
+    extra.push({ nome: "Cestina", pericolo: true, fn: cestina });
+    voci.push({ ico: "altro", corto: "Altro", nome: "Altre azioni", fn: () => this._foglioAzioni("Altre azioni", extra) });
     b.appendChild(h("div", { class: "pratica-fondo" }));
-    const barra = this._barraAzioni(voci);
-    apple = barra._refs.apple || null;
-    b.appendChild(barra);
+    b.appendChild(this._barraAzioni(voci));
   }
 
   /* Scelta della cartella Outlook: proposta, cartelle esistenti (con ricerca) o una nuova. Ritorna il percorso o null. */
@@ -3868,7 +3842,7 @@ class AssistentePanel extends HTMLElement {
   /* Foglio con le azioni meno usate. */
   _foglioAzioni(titolo, voci) {
     const chiudi = () => clear(this._overlay);
-    const lista = h("div", { class: "list" }, voci.map((v) => h("button", { class: "row", onclick: () => { chiudi(); v.fn(); } },
+    const lista = h("div", { class: "list" }, voci.map((v) => h("button", { class: "row" + (v.pericolo ? " danger" : ""), onclick: () => { chiudi(); v.fn(); } },
       h("span", { class: "m" }, h("span", { class: "tt", text: v.nome })))));
     clear(this._overlay);
     this._overlay.appendChild(h("div", { class: "modal", onclick: (ev) => { if (ev.target === ev.currentTarget) chiudi(); } },
@@ -3891,7 +3865,10 @@ class AssistentePanel extends HTMLElement {
       if (!t) { this._toast("Scrivimi cosa cambiare."); istr.focus(); return; }
       this._azione(modifica, () => this.call("bozza", { id: bz.id, azione: "edit", istruzione: t }), "Ho rifatto la bozza.", ricarica);
     });
-    scarta.addEventListener("click", () => this._azione(scarta, () => this.call("bozza", { id: bz.id, azione: "discard" }), "Bozza scartata.", ricarica));
+    scarta.addEventListener("click", async () => {
+      const si = await this._conferma({ titolo: "Scartare la bozza?", pericolo: true, conferma: "Scarta", testo: "Il testo preparato va perso. La mail non viene toccata.", dettagli: [bz.testo || ""] });
+      if (si) this._azione(scarta, () => this.call("bozza", { id: bz.id, azione: "discard" }), "Bozza scartata.", ricarica);
+    });
     return h("section", { class: "card", "aria-label": "Bozza di risposta" },
       h("div", { class: "lbl", text: "Bozza di risposta" }),
       bz.tipo ? h("span", { class: "badge tint", text: TIPI_RISPOSTA[bz.tipo] || String(bz.tipo).replace(/_/g, " ") }) : null,
@@ -3999,7 +3976,6 @@ class AssistentePanel extends HTMLElement {
     if (precompila) campo.value = precompila;
     const invia = h("button", { class: "send", "aria-label": "Invia il messaggio" }, icon("invia", 16));
     let finisciVoce = null;  // quando sto registrando, Invia manda subito l'audio senza aspettare il silenzio
-    this._chiediFinisci = () => { if (finisciVoce) finisciVoce(); };  // al rilascio del pulsante tondo
     const statoInvia = () => {
       invia.disabled = !!this._scrivendo || (!campo.value.trim() && !finisciVoce);
       invia.setAttribute("aria-label", finisciVoce && !campo.value.trim() ? "Invia la registrazione" : "Invia il messaggio");
@@ -4291,6 +4267,8 @@ class AssistentePanel extends HTMLElement {
       try { rec.start(); inAscolto = true; mic.setAttribute("aria-pressed", "true"); campo.placeholder = "Ti ascolto…"; }
       catch (e) { this._toast("Non riesco ad ascoltare adesso."); }
     });
+    // "+": cio' che prima stava nel pulsante tondo (foto di un documento, nota, promemoria); non ha senso dentro una mail
+    const piu = ctx ? null : h("button", { class: "icon-btn", "aria-label": "Aggiungi: fotografa un documento, appunta una nota, ricordami qualcosa", onclick: () => this._foglioAggiungi() }, "+");
     const voce = h("button", { class: "icon-btn", "aria-label": "Leggi le risposte ad alta voce", "aria-pressed": leggi() ? "true" : "false" }, icon("altoparlante", 20));
     voce.addEventListener("click", () => {
       const on = !leggi();
@@ -4307,7 +4285,7 @@ class AssistentePanel extends HTMLElement {
     const foglio = h("div", { class: "sheet chatsheet", role: "dialog", "aria-modal": "true", "aria-label": "Chiedi all'assistente" },
       h("div", { class: "grab", "aria-hidden": "true" }),
       h("div", { class: "ch-h" }, voce, h("h2", { text: "Lio" }), h("button", { class: "link", "aria-label": "Chiudi", onclick: chiudi }, "Fine")),
-      h("div", { class: "chat" }, rif, log, sugg, ragiona, h("div", { class: "composer" }, mic, h("div", { class: "pillfield" }, campo, invia))));
+      h("div", { class: "chat" }, rif, log, sugg, ragiona, h("div", { class: "composer" }, piu, mic, h("div", { class: "pillfield" }, campo, invia))));
     campo.addEventListener("input", () => statoInvia());
     clear(this._overlay);
     this._overlay.appendChild(h("div", { class: "modal", onclick: (ev) => { if (ev.target === ev.currentTarget) chiudi(); } }, foglio));
@@ -4317,7 +4295,24 @@ class AssistentePanel extends HTMLElement {
     if (ascolta) mic.click();  // dal microfono della schermata Oggi: si parte ad ascoltare subito
   }
 
+  /* Foglio "Aggiungi" della chat: foto di un documento, nota, promemoria. */
+  _foglioAggiungi() {
+    this._foglioAzioni("Aggiungi", [
+      { nome: "Fotografa un documento", fn: () => this._apriDocumento() },
+      { nome: "Appunta una nota", fn: () => this._apriChiedi({ precompila: "Appunta: " }) },
+      { nome: "Ricordami di fare una cosa", fn: () => this._apriChiedi({ precompila: "Ricordami di " }) },
+      { nome: "Torna alla chat", fn: () => this._apriChiedi() },
+    ]);
+  }
+
   /* -- Impostazioni ----------------------------------------------------- */
+  async _rimuoviCartellaPratiche() {
+    const si = await this._conferma({ titolo: "Eliminare la cartella Pratiche?", pericolo: true, conferma: "Rimetti le mail ed elimina",
+      testo: "\u00C8 la cartella che avevo creato io in Outlook. Prima rimetto in Posta in arrivo tutte le mail che contiene, poi la elimino: finisce in Posta eliminata e si recupera da l\u00EC.",
+      dettagli: ["Le mail restano tutte, in Posta in arrivo", "Le cartelle Pratiche/anno/nome spariscono"] });
+    if (si) this._azione(h("button", {}), () => this.call("pratiche_cartella_elimina", { conferma: true }), "Fatto.", () => this._go(this._tab));
+  }
+
   _impVai(sez) { this._impSez = sez; this._go(this._tab); }
 
   _viewImpostazioni() {
@@ -4358,7 +4353,7 @@ class AssistentePanel extends HTMLElement {
         }
         sw.disabled = true;
         try {
-          await this.call("settings_set", { key: chiave, value: nuovo });
+          await this.call("settings_set", { key: chiave, value: nuovo, conferma: true });
           sw.setAttribute("aria-checked", nuovo ? "true" : "false");
           s[chiave] = nuovo;
           if (chiave === "auto_move" && attAuto) attAuto.hidden = !nuovo;
@@ -4761,7 +4756,7 @@ class AssistentePanel extends HTMLElement {
         for (const x of voci) { if (nuovo) ok.add(x.id); else ok.delete(x.id); }
         if (bottone) bottone.disabled = true;
         try {
-          await this.call("casa_salva", { entita: Array.from(ok), sensibili: Array.from(sens) });
+          await this.call("casa_salva", { entita: Array.from(ok), sensibili: Array.from(sens), conferma: true });
           for (const x of voci) { const sw = interruttori.get(x.id); if (sw) imposta(sw, nuovo); }
           aggiornaTutti();
         } catch (e) {
@@ -4775,7 +4770,7 @@ class AssistentePanel extends HTMLElement {
         const prima = set.has(id);
         if (nuovo) set.add(id); else set.delete(id);
         sw.disabled = true;
-        try { await this.call("casa_salva", { entita: Array.from(ok), sensibili: Array.from(sens) }); imposta(sw, nuovo); aggiornaTutti(); }
+        try { await this.call("casa_salva", { entita: Array.from(ok), sensibili: Array.from(sens), conferma: true }); imposta(sw, nuovo); aggiornaTutti(); }
         catch (e) { if (prima) set.add(id); else set.delete(id); this._toast(e.message); }
         sw.disabled = false;
       };
@@ -4834,7 +4829,13 @@ class AssistentePanel extends HTMLElement {
     this._content.appendChild(box);
     box.appendChild(h("button", { class: "back", "aria-label": "Torna alle impostazioni", onclick: () => { this._showRegistro = false; this._go(this._tab); } }, icon("indietro", 22), "Impostazioni"));
     box.appendChild(h("header", { class: "head" }, h("div", { class: "t" }, h("h1", { text: "Registro" }))));
-    box.appendChild(h("div", { class: "note", text: "Ultime azioni dell'assistente: solo titoli, importi e numeri." }));
+    box.appendChild(h("div", { class: "note", text: "Cosa ha fatto Lio: ultime azioni, solo titoli, importi e numeri. Dopo uno spostamento o un cestino compare Annulla; qui puoi annullare l'ultimo spostamento per 10 minuti." }));
+    const ann = h("button", { class: "btn plain" }, "Annulla l'ultimo spostamento");
+    ann.addEventListener("click", async () => {
+      const si = await this._conferma({ titolo: "Annullare l'ultimo spostamento?", conferma: "Annulla spostamento", testo: "Rimetto la mail in Posta in arrivo e riapro la pratica. Si può fare solo entro 10 minuti." });
+      if (si) this._azione(ann, () => this.call("annulla_ultimo", { conferma: true }), "Fatto.", () => this._go(this._tab));
+    });
+    box.appendChild(h("div", { class: "btn-row" }, ann));
     const filtri = h("div", { class: "btn-row", role: "group", "aria-label": "Filtra per tipo" });
     const lista = h("div", { class: "list" });
     const altre = h("button", { class: "btn plain" }, "Mostra altre");
@@ -4883,21 +4884,46 @@ class AssistentePanel extends HTMLElement {
     const okServ = (x) => /^(ok|collegato|attivo|attiva|connesso)$/i.test(String(x.stato));
     if (!sez) {
       const daControllare = elenco.filter((x) => !okServ(x)).length;
-      const g = (...righe) => b.appendChild(h("div", { class: "list" }, righe));
-      const rLio = this._impRiga("lampo", "var(--accent)", "Lio: controlli e autonomia", "", () => this._apriCentro());
+      const gruppo = (titolo, ...righe) => b.appendChild(h("section", { class: "sec" }, h("div", { class: "eyebrow", text: titolo }), h("div", { class: "list" }, righe)));
+      // 1) Lio: cosa fa, cosa ricorda, come ti avvisa
+      const rLio = this._impRiga("lampo", "var(--accent)", "Centro di Lio", "", () => this._apriCentro());
       { const gen0 = this._gen; LETTURA.then((L) => (L ? L.elencoProposte((c, a) => this.call(c, a)) : null)).then((r) => { if (r && gen0 === this._gen && r.voci.length) rLio._v.textContent = String(r.voci.length); }, () => {}); }
-      g(rLio);
-      g(this._impRiga("collega", "#0F6E64", "Collegamenti", !elenco.length ? "" : (daControllare ? daControllare + " da controllare" : "Tutto ok"), () => this._impVai("collegamenti")));
+      gruppo("Lio", rLio,
+        this._impRiga("lista", "#77776F", "Registro: cosa ha fatto Lio", "", () => { this._showRegistro = true; this._go(this._tab); }),
+        this._impRiga("impara", "#7A4E8C", "Memoria", "", () => this._impVai("appunti")),
+        this._impRiga("notifiche", "#A52A1E", "Notifiche", "", () => this._impVai("notifiche")),
+        this._impRiga("privacy", "#4B5F7A", "Privacy e IA", "", () => this._impVai("privacy")));
+      // 2) Account: i servizi collegati e come si comportano
       const rSoldi = this._impRiga("wallet", "#B45309", "Soldi", String(s.soglia_risparmio === undefined ? 30 : s.soglia_risparmio).replace(".", ",") + " \u20AC", () => this._impVai("soldi"));
       this.call("wallet_regole").then((d) => { const n = ((d || {}).salvadanai || []).length; if (n) rSoldi._v.textContent = n + (n === 1 ? " salvadanaio" : " salvadanai"); }, () => {});
-      g(this._impRiga("posta", "#0F6E64", "Posta", "", () => this._impVai("posta")),
-        this._impRiga("notifiche", "#A52A1E", "Notifiche", "", () => this._impVai("notifiche")),
-        this._impRiga("privacy", "#4B5F7A", "Privacy e IA", "", () => this._impVai("privacy")),
-        rSoldi);
+      gruppo("Account",
+        this._impRiga("collega", "#0F6E64", "Collegamenti", !elenco.length ? "" : (daControllare ? daControllare + " da controllare" : "Tutto ok"), () => this._impVai("collegamenti")),
+        this._impRiga("posta", "#0F6E64", "Posta", "", () => this._impVai("posta")),
+        rSoldi,
+        this._impRiga("casa", "#A87B0B", "Casa", "", () => this._impVai("casa")));
+      // 3) Dati: copie e cloud
       const rc = this._impRiga("nuvola", "#2B7A9B", "Copie e cloud", "", () => this._impVai("copie"));
-      g(this._impRiga("impara", "#7A4E8C", "Memoria", "", () => this._impVai("appunti")), rc,
-        this._impRiga("casa", "#A87B0B", "Casa", "", () => this._impVai("casa")),
-        this._impRiga("lista", "#77776F", "Registro delle azioni", "", () => { this._showRegistro = true; this._go(this._tab); }));
+      const listaDati = h("div", { class: "list" }, rc);
+      b.appendChild(h("section", { class: "sec" }, h("div", { class: "eyebrow", text: "Dati" }), listaDati));
+      if (EXTRA && EXTRA.caricaCloud) EXTRA.caricaCloud().then((M) => {
+        const fn = M && M.apriCloud;   // lio_extra_cloud.js: apriCloud(p, h); se il file manca la voce non compare
+        if (typeof fn !== "function" || !listaDati) return;
+        listaDati.appendChild(this._impRiga("nuvola", "#2B7A9B", "Cloud", "", () => { Promise.resolve(fn(this, h)).catch(() => this._toast("Non riesco ad aprire Cloud adesso.")); }));
+      }, () => {});
+      // Regole della casa (Home Assistant): la voce compare solo se il modulo c'e'
+      const listaRegole = h("div", { class: "list" });
+      const secRegole = h("section", { class: "sec", style: "display:none" }, h("div", { class: "eyebrow", text: "Regole della casa" }), listaRegole);
+      b.appendChild(secRegole);
+      if (EXTRA && EXTRA.caricaRegole) EXTRA.caricaRegole().then((M) => {
+        const fn = M && M.apriRegole;   // lio_extra_regole.js: apriRegole(p, h)
+        if (typeof fn !== "function") return;
+        listaRegole.appendChild(this._impRiga("casa", "#A87B0B", "Regole di Home Assistant", "", () => { Promise.resolve(fn(this, h)).catch(() => this._toast("Non riesco ad aprire le regole adesso.")); }));
+        secRegole.style.display = "";
+      }, () => {});
+      // 4) Zona delicata: azioni che non si annullano
+      b.appendChild(h("section", { class: "sec" }, h("div", { class: "eyebrow", text: "Zona delicata" }),
+        h("div", { class: "list" }, this._impRiga("cestino", "#A52A1E", "Rimuovi la cartella Pratiche", "", () => this._rimuoviCartellaPratiche())),
+        h("div", { class: "imp-foot", text: "Rimette in Posta in arrivo le mail della cartella Pratiche creata da Lio e poi la elimina. Chiede conferma." })));
       let ver = "";
       try { ver = new URL(import.meta.url).searchParams.get("v") || ""; } catch (e) { ver = ""; }
       b.appendChild(h("div", { class: "imp-foot", style: "text-align:center", text: "Versione del pannello " + (ver || "sconosciuta") }));
@@ -4921,7 +4947,7 @@ class AssistentePanel extends HTMLElement {
       giorni.addEventListener("change", async () => {
         const n = Math.round(Number(giorni.value));
         if (!(n >= 1 && n <= 30)) { this._toast("Scegli un numero di giorni da 1 a 30."); giorni.value = String(s.giorni_sollecito || 4); return; }
-        try { const r = await this.call("settings_set", { key: "giorni_sollecito", value: n }); s.giorni_sollecito = (r && r.giorni_sollecito) || n; this._toast("Ok, ti avviso dopo " + n + " giorni."); }
+        try { const r = await this.call("settings_set", { key: "giorni_sollecito", value: n, conferma: true }); s.giorni_sollecito = (r && r.giorni_sollecito) || n; this._toast("Ok, ti avviso dopo " + n + " giorni."); }
         catch (e) { this._toast(e.message); giorni.value = String(s.giorni_sollecito || 4); }
       });
       b.appendChild(h("section", { class: "sec" },
@@ -4933,21 +4959,13 @@ class AssistentePanel extends HTMLElement {
         style: "width:100%;min-height:44px", value: s.mega_allegati_base || "" });
       base.value = s.mega_allegati_base || "";
       base.addEventListener("change", async () => {
-        try { const r = await this.call("settings_set", { key: "mega_allegati_base", value: base.value }); s.mega_allegati_base = (r && r.mega_allegati_base) || ""; base.value = s.mega_allegati_base; this._toast("Cartella salvata."); }
+        try { const r = await this.call("settings_set", { key: "mega_allegati_base", value: base.value, conferma: true }); s.mega_allegati_base = (r && r.mega_allegati_base) || ""; base.value = s.mega_allegati_base; this._toast("Cartella salvata."); }
         catch (e) { this._toast(e.message); base.value = s.mega_allegati_base || ""; }
       });
       b.appendChild(h("section", { class: "sec" },
         h("div", { class: "list" }, h("div", { class: "sw-row" }, h("div", { class: "m" }, h("div", { class: "tt", text: "Cartella di ripiego su MEGA" })))),
         base, h("div", { class: "imp-foot", text: "La uso solo se non riesco a leggere le cartelle di MEGA." })));
-      const elimPratiche = h("button", { class: "btn danger" }, "Rimuovi la cartella Pratiche");
-      elimPratiche.addEventListener("click", async () => {
-        const si = await this._conferma({ titolo: "Eliminare la cartella Pratiche?", pericolo: true, conferma: "Rimetti le mail ed elimina",
-          testo: "\u00C8 la cartella che avevo creato io in Outlook. Prima rimetto in Posta in arrivo tutte le mail che contiene, poi la elimino: finisce in Posta eliminata e si recupera da l\u00EC.",
-          dettagli: ["Le mail restano tutte, in Posta in arrivo", "Le cartelle Pratiche/anno/nome spariscono"] });
-        if (si) this._azione(elimPratiche, () => this.call("pratiche_cartella_elimina", { conferma: true }), "Fatto.", () => this._go(this._tab));
-      });
-      b.appendChild(h("section", { class: "sec" }, elimPratiche,
-        h("div", { class: "imp-foot", text: "Le mail si spostano solo nelle cartelle che hai gi\u00E0 in Outlook." })));
+      b.appendChild(h("div", { class: "imp-foot", text: "Le mail si spostano solo nelle cartelle che hai gi\u00E0 in Outlook. Per rimuovere la cartella Pratiche: Impostazioni \u203A Zona delicata." }));
       this._sezioneRegole(b);
       this._sezioneStorico(b);
       return;
@@ -4978,7 +4996,7 @@ class AssistentePanel extends HTMLElement {
       soglia.addEventListener("change", () => {
         const n = parseFloat(String(soglia.value).replace(",", "."));
         if (!(n >= 0)) { this._toast("Scrivi un importo in euro."); soglia.value = fmt(s.soglia_risparmio); return; }
-        this.call("settings_set", { key: "soglia_risparmio", value: n }).then(() => { s.soglia_risparmio = n; this._toast("Salvato."); }, (e) => this._toast(e.message));
+        this.call("settings_set", { key: "soglia_risparmio", value: n, conferma: true }).then(() => { s.soglia_risparmio = n; this._toast("Salvato."); }, (e) => this._toast(e.message));
       });
       b.appendChild(h("section", { class: "sec" },
         h("div", { class: "list" }, h("div", { class: "sw-row" }, h("div", { class: "m" }, h("div", { class: "tt", text: "Offerte migliori" }), h("div", { class: "ss", text: "Avvisa se risparmi pi\u00F9 di (\u20AC l'anno)" })), soglia)),
