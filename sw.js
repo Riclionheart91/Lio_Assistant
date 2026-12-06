@@ -73,28 +73,65 @@ self.addEventListener('fetch', (event) => {
   const tipo = strategia(event.request, self.location.origin);
   if (tipo) event.respondWith(rispondi(event, tipo).catch(() => fetch(event.request)));
 });
-if (typeof module !== 'undefined') module.exports = { strategia, chiave, PREFISSO };
+/* ---- Notifiche push ----
+ * Payload dal motore (push.py): { titolo, testo, tag, vai, url, cat }. iOS toglie il permesso se un push NON mostra
+ * una notifica: showNotification va sempre chiamata, anche con un payload illeggibile. */
+const SCHERMATE = ['oggi', 'posta', 'agenda', 'wallet', 'casa', 'centro', 'impostazioni'];
+function leggiPayload(ev) {
+  let d = {};
+  try { d = ev && ev.json ? ev.json() : {}; } catch (e) {
+    try { d = { testo: ev.text() }; } catch (e2) { d = {}; }
+  }
+  return d && typeof d === 'object' ? d : {};
+}
+/* Titolo, opzioni e schermata da aprire. Pura: la provano i test. */
+function costruisciNotifica(d) {
+  d = d && typeof d === 'object' ? d : {};
+  const vai = SCHERMATE.includes(d.vai) ? d.vai : 'oggi';
+  return {
+    titolo: String(d.titolo || 'Lio').slice(0, 80),
+    opzioni: {
+      body: String(d.testo || 'Apri Lio per i dettagli.').slice(0, 140),
+      tag: d.tag ? String(d.tag).slice(0, 60) : undefined,
+      renotify: !!d.tag,
+      icon: 'icon-180.png',
+      badge: 'icon-180.png',
+      lang: 'it',
+      data: { vai, url: typeof d.url === 'string' ? d.url : '' },
+    },
+  };
+}
+/* Indirizzo da aprire al tocco: quello mandato dal motore se e' della stessa origine del service worker, altrimenti la cartella dell'app. */
+function destinazione(data, scope, origine) {
+  const vai = data && SCHERMATE.includes(data.vai) ? data.vai : 'oggi';
+  try {
+    const u = new URL((data && data.url) || scope, scope);
+    if (u.origin === origine) { u.search = '?vai=' + vai; u.hash = ''; return u.href; }
+  } catch (e) { /* ricado sotto */ }
+  return scope + '?vai=' + vai;
+}
+if (typeof module !== 'undefined') module.exports = { strategia, chiave, PREFISSO, costruisciNotifica, destinazione, leggiPayload };
 
 self.addEventListener('push', (event) => {
-  let d = {};
-  try { d = event.data ? event.data.json() : {}; } catch (e) { d = { testo: event.data ? event.data.text() : '' }; }
-  const titolo = String(d.titolo || 'Lio').slice(0, 120);
-  event.waitUntil(self.registration.showNotification(titolo, {
-    body: String(d.testo || '').slice(0, 300),
-    tag: d.tag || undefined,
-    icon: 'icon-180.png',
-    data: { url: d.url || './' },
-  }));
+  const n = costruisciNotifica(leggiPayload(event.data));
+  event.waitUntil(self.registration.showNotification(n.titolo, n.opzioni));
 });
 
+/* Tocco: se Lio e' gia' aperto lo porta davanti e gli dice dove andare; se e' chiuso lo apre sulla schermata giusta. */
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const url = (event.notification.data && event.notification.data.url) || './';
+  const data = event.notification.data || {};
+  const vai = SCHERMATE.includes(data.vai) ? data.vai : 'oggi';
   event.waitUntil((async () => {
     const schede = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     for (const c of schede) {
-      if ('focus' in c) { try { return await c.focus(); } catch (e) { /* prova la successiva */ } }
+      try {
+        if (new URL(c.url).origin !== self.location.origin) continue;
+        if ('focus' in c) await c.focus();
+        c.postMessage({ tipo: 'lio-vai', vai });
+        return;
+      } catch (e) { /* prova la successiva */ }
     }
-    if (self.clients.openWindow) return self.clients.openWindow(url);
+    if (self.clients.openWindow) return self.clients.openWindow(destinazione(data, self.registration.scope, self.location.origin));
   })());
 });

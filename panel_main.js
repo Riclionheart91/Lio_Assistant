@@ -822,6 +822,7 @@ class AssistentePanel extends HTMLElement {
     this._barraScorrimento();
     this._doppioTocco();
     if (EXTRA) EXTRA.integra(this, W);
+    import("./lio_extra_push.js" + SFX).then((m) => m.installaNavigazione && m.installaNavigazione(this, W)).catch(() => {});
   }
 
   /* Scorrendo verso il basso la barra "Chiedi a Lio" si ritira (piu' spazio al contenuto); torna scorrendo su o a fine pagina. */
@@ -4973,7 +4974,7 @@ class AssistentePanel extends HTMLElement {
     if (sez === "notifiche") {
       if (EXTRA) EXTRA.impostazioniExtra(this, W, b, h);
       this._gruppoInterruttori(b, s, [["briefing", "Briefing del mattino"], ["riepilogo_sera", "Riepilogo serale (21:00)"], ["scadenze_auto", "Scadenze in calendario"], ["promemoria", "Promemoria pratiche aperte"]],
-        "Briefing: 7:30 (lun-gio), 8:30 (ven), 9:00 (weekend). Niente avvisi dalle 22 alle 7:30.");
+        "Questi arrivano dall'app Home Assistant. Briefing: 7:30 (lun-gio), 8:30 (ven), 9:00 (weekend). Niente avvisi dalle 22 alle 7:30.");
       return;
     }
     if (sez === "privacy") {

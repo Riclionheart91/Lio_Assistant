@@ -1,4 +1,7 @@
-/* Cloud di Lio: collega Google Drive e OneDrive in SOLA LETTURA con un popup di autorizzazione, guarda lo spazio e propone dove risparmiare.
+/* Cloud di Lio: collega Google Drive e OneDrive (lettura e scrittura) con un popup di autorizzazione, guarda lo spazio, propone dove risparmiare
+   e ha un browser di cartelle essenziale (sfoglia, rinomina, sposta, cestina, nuova cartella).
+   Ogni scrittura chiede una conferma esplicita e parte con conferma:true; "cestina" sposta nel cestino del provider (mai eliminazione definitiva)
+   e dove il provider lo permette c'è "Annulla" (ripristino dal cestino, nome o cartella di prima).
    iCloud Drive non ha un accesso ufficiale: qui si spiega e basta.
    Il Raspberry fa lo scambio del codice e tiene i token: qui non passano mai (si vede solo "collegato").
    Su iPhone con l'app a schermo intero il popup puo' essere bloccato o aprirsi fuori dall'app: si puo' sempre incollare il codice a mano.
@@ -24,6 +27,9 @@ export const CSS = `
 .cl-piede{padding:0 16px;font-size:calc(13px * var(--ts,1));line-height:18px;color:var(--sub)}
 .cl-campo{width:100%;min-height:44px;box-sizing:border-box;font-size:max(16px,calc(17px * var(--ts,1)));color:var(--text);background:var(--field);border:none;border-radius:10px;padding:10px 12px}
 .cl-cod{font-size:max(22px,calc(28px * var(--ts,1)));font-weight:700;letter-spacing:.12em;color:var(--text);text-align:center;padding:8px 0}
+.cl-voce{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;text-align:left;background:none;border:none;font:inherit;color:var(--text);padding:0;cursor:pointer}
+.cl-voce .m{flex:1;min-width:0;overflow-wrap:anywhere}
+.cl-banda{background:var(--field);border-radius:10px;padding:10px 12px;font-size:calc(14px * var(--ts,1));color:var(--text)}
 .cl-link{display:flex;align-items:center;justify-content:center;min-height:44px;color:var(--accent);font-weight:600;text-decoration:none}
 `;
 
@@ -38,6 +44,8 @@ export function bytes(n) {
   if (v >= 1024 ** 2) return Math.round(v / 1024 ** 2) + " MB";
   return Math.round(v / 1024) + " KB";
 }
+
+const PERMESSI = { lettura_scrittura: ["Lettura e scrittura", "ok"], sola_lettura: ["Sola lettura", "warn"] };
 
 const STATI = {
   collegato: ["Collegato", "ok"], non_collegato: ["Non collegato", ""], da_configurare: ["Da configurare", "warn"],
@@ -66,8 +74,8 @@ export function apriCloud(p, h, opz) {
   const badge = (t, cls) => h("span", { class: "badge " + (cls || ""), text: t });
 
   p._foglio("Cloud", (cp, chiudi) => {
-    const S1 = sezione("I tuoi cloud", "Lio legge soltanto: non scrive, non sposta e non cancella niente. I permessi si tolgono quando vuoi.");
-    const S2 = sezione("Spazio e risparmio", "Stime da rivedere: Lio propone, decidi tu. Niente viene cancellato.");
+    const S1 = sezione("I tuoi cloud", "Lio legge e, solo con la tua conferma, crea cartelle, rinomina, sposta e cestina. Non elimina mai per sempre e non svuota il cestino. I permessi si tolgono quando vuoi.");
+    const S2 = sezione("Spazio e risparmio", "Stime da rivedere: Lio propone, decidi tu. Ogni cestino parte solo se approvi.");
     cp.appendChild(S1.el); cp.appendChild(S2.el);
     let chiudiAscolto = () => {};
     const ricarica = () => { chiudiAscolto(); carica(); };
@@ -115,8 +123,8 @@ export function apriCloud(p, h, opz) {
     });
 
     const collega = async (pr, btn, metodo) => {
-      const si = await p._conferma({ titolo: "Collegare " + pr.nome + "?", conferma: "Collega", testo: "Si apre la pagina di " + pr.nome + " per autorizzare.",
-        dettagli: ["Lio potrà solo LEGGERE i tuoi file.", "Non scrive, non sposta e non cancella niente.", "Le chiavi restano nel tuo Raspberry."] });
+      const si = await p._conferma({ titolo: "Collegare " + pr.nome + "?", conferma: "Collega", testo: "Si apre la pagina di " + pr.nome + " per autorizzare lettura e scrittura.",
+        dettagli: ["Lio potrà LEGGERE e, solo con la tua conferma ogni volta, creare cartelle, rinominare, spostare e cestinare.", "Non elimina mai per sempre e non svuota il cestino.", "Le chiavi restano nel tuo Raspberry."] });
       if (!si) return;
       btn.disabled = true;
       try {
@@ -155,12 +163,144 @@ export function apriCloud(p, h, opz) {
         h("div", { class: "cl-btns" }, salva)));
     });
 
+    /* ---- browser di cartelle essenziale: sfoglia, rinomina, sposta, cestina, nuova cartella (ogni scrittura con conferma) */
+    const sfoglia = (pr) => p._foglio("Sfoglia " + pr.nome, (c2, chiudi2) => {
+      const scr = pr.scrittura === true;
+      const pila = [{ id: "root", nome: pr.nome }];
+      let spostando = null, ultimo = null;
+      const testa = h("div", { class: "cl-card" });
+      const lista = h("div", { class: "cl-lista" });
+      c2.appendChild(testa); c2.appendChild(lista);
+      const qui = () => pila[pila.length - 1];
+      const btnA = (t, cls, fn, label) => { const b = h("button", { class: "btn " + cls, "aria-label": label || t }, t); b.addEventListener("click", () => fn(b)); return b; };
+
+      const eseguiScrittura = async (conf, comando, args, dopo) => {
+        const si = await p._conferma(conf);
+        if (!si) return null;
+        try {
+          const r = await call(comando, Object.assign({ provider: pr.id, conferma: true }, args));
+          if (dopo) dopo(r);
+          p._toast("Fatto.");
+          return r;
+        } catch (e) { p._toast(e.message || "Non riesco adesso."); return null; }
+      };
+      const annullaUltimo = async () => {
+        const u = ultimo; if (!u || !u.annulla) return;
+        const si = await p._conferma({ titolo: "Annullare?", conferma: "Annulla la modifica", testo: u.testo, dettagli: [u.come] });
+        if (!si) return;
+        try { await u.annulla(); ultimo = null; p._toast("Annullato."); } catch (e) { p._toast(e.message || "Non riesco ad annullare."); }
+        carica();
+      };
+
+      const disegnaTesta = () => {
+        vuota(testa);
+        testa.appendChild(h("div", { class: "cl-t", text: pila.map((x) => x.nome).join(" / ") }));
+        if (!scr) testa.appendChild(h("div", { class: "cl-s", text: "Permessi di sola lettura: per modificare, ricollega con permessi di scrittura." }));
+        if (ultimo) {
+          testa.appendChild(h("div", { class: "cl-banda", role: "status", text: ultimo.testo + (ultimo.annulla ? "" : " " + (ultimo.nota || "")) }));
+        }
+        if (spostando) testa.appendChild(h("div", { class: "cl-banda", role: "status", text: "Scegli la cartella di destinazione per «" + spostando.nome + "» e tocca «Sposta qui»." }));
+        const b = h("div", { class: "cl-btns" });
+        if (pila.length > 1) b.appendChild(btnA("Su", "plain", () => { pila.pop(); carica(); }, "Torna alla cartella superiore"));
+        if (scr && !spostando) b.appendChild(btnA("Nuova cartella", "plain", nuovaCartella));
+        if (spostando) {
+          b.appendChild(btnA("Sposta qui", "primary", () => sposta(spostando, qui())));
+          b.appendChild(btnA("Annulla spostamento", "plain", () => { spostando = null; carica(); }));
+        }
+        if (ultimo && ultimo.annulla) b.appendChild(btnA("Annulla l'ultima modifica", "plain", annullaUltimo));
+        if (b.children.length) testa.appendChild(b);
+      };
+
+      const chiediNome = (titolo, iniziale, etichetta, vai) => p._foglio(titolo, (c3, chiudi3) => {
+        const campo = h("input", { class: "cl-campo", type: "text", "aria-label": etichetta, value: iniziale || "", autocomplete: "off", autocapitalize: "off", spellcheck: "false" });
+        const ok = h("button", { class: "btn primary" }, etichetta);
+        ok.addEventListener("click", async () => {
+          const v = String(campo.value || "").trim();
+          if (!v) { p._toast("Scrivi un nome."); return; }
+          const fatto = await vai(v);
+          if (fatto && chiudi3) chiudi3();
+        });
+        c3.appendChild(h("div", { class: "cl-card" }, campo, h("div", { class: "cl-btns" }, ok)));
+      });
+
+      const nuovaCartella = () => chiediNome("Nuova cartella", "", "Crea la cartella", async (nome) => {
+        const dove = qui();
+        const r = await eseguiScrittura({ titolo: "Creare la cartella «" + nome + "»?", conferma: "Crea", testo: "In " + pila.map((x) => x.nome).join(" / ") + ".", dettagli: ["Non tocca nessun file esistente."] },
+          "cloud_cartella_crea", { nome, genitore: dove.id });
+        if (!r) return false;
+        ultimo = { testo: "Creata la cartella «" + nome + "».", come: "La cartella nuova va nel cestino del provider.",
+          annulla: r.annullabile ? () => call("cloud_cestina", { provider: pr.id, id: r.id, conferma: true }) : null, nota: "Per annullare apri il cestino del provider." };
+        carica(); return true;
+      });
+
+      const rinomina = (v) => chiediNome("Rinomina", v.nome, "Rinomina", async (nome) => {
+        if (nome === v.nome) { p._toast("Il nome è uguale."); return false; }
+        const r = await eseguiScrittura({ titolo: "Rinominare «" + v.nome + "»?", conferma: "Rinomina", testo: "Nuovo nome: «" + nome + "».", dettagli: ["Il contenuto non cambia."] },
+          "cloud_rinomina", { id: v.id, nome });
+        if (!r) return false;
+        const prima = r.nome_precedente || v.nome;
+        ultimo = { testo: "Rinominato in «" + nome + "».", come: "Torna a «" + prima + "».", annulla: () => call("cloud_rinomina", { provider: pr.id, id: v.id, nome: prima, conferma: true }) };
+        carica(); return true;
+      });
+
+      const sposta = async (v, dove) => {
+        const r = await eseguiScrittura({ titolo: "Spostare «" + v.nome + "»?", conferma: "Sposta", testo: "Destinazione: " + pila.map((x) => x.nome).join(" / ") + ".", dettagli: ["Si può rimettere dov'era con Annulla."] },
+          "cloud_sposta", { id: v.id, destinazione: dove.id });
+        spostando = null;
+        if (r) {
+          const prima = r.cartella_precedente || "root";
+          ultimo = { testo: "Spostato «" + v.nome + "».", come: "Torna nella cartella di prima.", annulla: () => call("cloud_sposta", { provider: pr.id, id: v.id, destinazione: prima, conferma: true }) };
+        }
+        carica();
+      };
+
+      const cestina = async (v) => {
+        const r = await eseguiScrittura({ titolo: "Cestinare «" + v.nome + "»?", conferma: "Cestina", pericolo: true,
+          testo: "Va nel cestino di " + pr.nome + ": non viene eliminato per sempre.", dettagli: ["Lio non svuota mai il cestino.", pr.id === "google" ? "Con Annulla lo togli dal cestino." : "Per annullare apri OneDrive > Cestino."] },
+          "cloud_cestina", { id: v.id });
+        if (r) {
+          ultimo = { testo: "«" + v.nome + "» è nel cestino.", come: "Lo tolgo dal cestino.", nota: "Per annullare apri OneDrive > Cestino.",
+            annulla: r.annullabile ? () => call("cloud_ripristina", { provider: pr.id, id: v.id, conferma: true }) : null };
+        }
+        carica();
+      };
+
+      const riga = (v) => {
+        const card = h("div", { class: "cl-card" });
+        const tit = v.cartella
+          ? h("button", { class: "cl-voce", "aria-label": "Apri la cartella " + v.nome }, h("span", { class: "m", text: "Cartella · " + v.nome }))
+          : h("div", { class: "cl-voce" }, h("span", { class: "m", text: v.nome }), h("span", { class: "cl-s", text: bytes(v.dimensione) }));
+        if (v.cartella) tit.addEventListener("click", () => { pila.push({ id: v.id, nome: v.nome }); carica(); });
+        card.appendChild(tit);
+        if (scr && !spostando) {
+          card.appendChild(h("div", { class: "cl-btns" },
+            btnA("Rinomina", "plain", () => rinomina(v), "Rinomina " + v.nome),
+            btnA("Sposta", "plain", () => { spostando = v; carica(); }, "Sposta " + v.nome),
+            btnA("Cestina", "plain", () => cestina(v), "Cestina " + v.nome)));
+        }
+        return card;
+      };
+
+      async function carica() {
+        disegnaTesta();
+        msg(lista, "Leggo la cartella…");
+        let r;
+        try { r = await call("cloud_sfoglia", { provider: pr.id, cartella: qui().id }); } catch (e) { msg(lista, e.message || NON_DISP); return; }
+        vuota(lista);
+        const voci = (r && r.voci) || [];
+        if (!voci.length) { msg(lista, "Cartella vuota."); return; }
+        voci.forEach((v) => { if (!(spostando && v.id === spostando.id)) lista.appendChild(riga(v)); });
+      }
+      carica();
+    });
+
     /* ---- una scheda per provider */
     const scheda = (pr) => {
       const [et, cls] = STATI[pr.stato] || [pr.stato, ""];
       const sp = pr.spazio;
       const card = h("div", { class: "cl-card" },
         h("div", { class: "cl-riga" }, h("div", { class: "m" }, h("div", { class: "cl-t", text: pr.nome })), badge(et, cls)),
+        PERMESSI[pr.permessi] ? h("div", { class: "cl-riga" }, badge(PERMESSI[pr.permessi][0], PERMESSI[pr.permessi][1])) : null,
         pr.nota ? h("div", { class: "cl-s", text: pr.nota }) : null);
       if (sp && sp.totale) {
         const pc = Math.max(0, Math.min(100, Number(sp.percentuale) || 0));
@@ -185,6 +325,16 @@ export function apriCloud(p, h, opz) {
       if (pr.stato === "da_configurare") {
         const b = h("button", { class: "btn primary" }, "Imposta ID client");
         b.addEventListener("click", () => impostazioni(b));
+        btns.appendChild(b);
+      }
+      if (pr.stato === "collegato" && pr.ricollega_scrittura) {
+        const b = h("button", { class: "btn primary", "aria-label": "Ricollega " + pr.nome + " con permessi di scrittura" }, "Ricollega con permessi di scrittura");
+        b.addEventListener("click", () => collega(pr, b));
+        btns.appendChild(b);
+      }
+      if (pr.stato === "collegato") {
+        const b = h("button", { class: "btn plain", "aria-label": "Sfoglia " + pr.nome }, "Sfoglia i file");
+        b.addEventListener("click", () => sfoglia(pr));
         btns.appendChild(b);
       }
       if (pr.stato === "collegato" || pr.stato === "da_ricollegare") {
@@ -213,7 +363,11 @@ export function apriCloud(p, h, opz) {
         if (!righe.length) righe.push("Niente di particolare da liberare.");
         if (r.parziale) righe.push("Ho guardato solo i " + r.file_letti + " file più grandi: il resto è escluso.");
         if (r.nota_vecchi) righe.push(r.nota_vecchi);
-        S2.corpo.appendChild(h("div", { class: "cl-card" }, h("div", { class: "cl-t", text: r.nome }), righe.map((t) => h("div", { class: "cl-s", text: t }))));
+        const cest = (r.cestinabili || []).map((c) => c.tipo === "doppione"
+          ? "Doppione: «" + c.nome + "» (" + bytes(c.dimensione) + ") in " + c.cartella + " — si propone di cestinarlo e tenere «" + c.tieni.nome + "» in " + c.tieni.cartella
+          : "Non aperto da anni: «" + c.nome + "» (" + bytes(c.dimensione) + ") in " + c.cartella + " — si propone di cestinarlo");
+        S2.corpo.appendChild(h("div", { class: "cl-card" }, h("div", { class: "cl-t", text: r.nome }), righe.map((t) => h("div", { class: "cl-s", text: t })),
+          cest.length ? h("div", { class: "cl-t", text: "Da approvare nel Centro (restano nel cestino, recuperabili)" }) : null, cest.map((t) => h("div", { class: "cl-s", text: t }))));
       }
       const cons = (d.confronto && d.confronto.consigli) || [];
       if (cons.length) S2.corpo.appendChild(h("div", { class: "cl-card" }, h("div", { class: "cl-t", text: "Quale usare" }), cons.map((t) => h("div", { class: "cl-s", text: t }))));
