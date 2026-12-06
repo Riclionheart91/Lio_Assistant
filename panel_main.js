@@ -817,6 +817,37 @@ class AssistentePanel extends HTMLElement {
   }
 
   /* Finestra "Mail da scartare": si vede cosa sono, si sceglie mail per mail (o tutto il blocco) se cestinare o tenere. */
+  /* Archivia / «Non mi interessa»: da elenco (Seleziona), dal dettaglio e dalla finestra Da scartare. Sempre con conferma. */
+  async _archivia(btn, keys, dopo) {
+    const si = await this._conferma({ titolo: "Archiviare " + (keys.length === 1 ? "la mail?" : keys.length + " mail?"), conferma: "Archivia",
+      testo: "Vanno nell'archivio di Outlook: non vengono cancellate. Le pratiche collegate si chiudono." });
+    if (si) this._azione(btn, () => this.call("mail_archivia", { keys, conferma: true }), "Mail archiviate.", dopo);
+  }
+
+  async _nonInteressa(btn, keys, dopo) {
+    const si = await this._conferma({ titolo: "Non ti interessano?", conferma: "Non mi interessa",
+      testo: "Da ora le mail di questi mittenti vanno tra quelle da scartare. Non tocco Outlook e puoi cambiare idea dall'elenco dei mittenti scartati." });
+    if (si) this._azione(btn, () => this.call("mail_non_interessa", { keys, conferma: true }), "Fatto: andranno tra quelle da scartare.", dopo);
+  }
+
+  _apriMittentiScartati(dopo) {
+    this._foglio("Mittenti che non ti interessano", (cp) => {
+      const box = h("div", { class: "sec" });
+      cp.appendChild(box);
+      const carica = () => this.call("mittenti_rifiutati", {}).then((d) => {
+        clear(box);
+        const l = (d && d.mittenti) || [];
+        if (!l.length) { box.appendChild(this._msg("Nessun mittente scartato.")); return; }
+        box.appendChild(h("div", { class: "list" }, l.map((a) => {
+          const b = h("button", { class: "btn" }, "Riprendi");
+          b.addEventListener("click", () => this._azione(b, () => this.call("mittente_riprendi", { addr: a, conferma: true }), "Di nuovo tra le tue mail.", () => { carica(); if (dopo) dopo(); }));
+          return h("div", { class: "row" }, h("div", { class: "m" }, h("span", { class: "tt", text: a })), b);
+        })));
+      }, () => { clear(box); box.appendChild(this._msg("Non riesco a leggere l'elenco adesso.")); });
+      carica();
+    });
+  }
+
   /* Accantonamenti: una % dello stipendio del mese messa da parte in un salvadanaio di Wallet. */
   _apriAccantonamenti() {
     this._foglio("Accantonamenti", (cp, chiudi) => {
@@ -884,6 +915,7 @@ class AssistentePanel extends HTMLElement {
         const sel = new Set(el.map((x) => x.key));
         const righe = new Map();
         cp.appendChild(h("p", { class: "sub", text: el.length + " mail tra pubblicità e notifiche automatiche. Tocca una mail per leggerla; spunta quelle su cui vuoi agire." }));
+        cp.appendChild(h("button", { class: "btn plain", onclick: () => this._apriMittentiScartati(rinfresca) }, "Mittenti che non ti interessano"));
         const barra = h("div", { class: "btn-row" });
         const tutteNessuna = h("button", { class: "btn plain" });
         const cestina = h("button", { class: "btn danger" });
@@ -2014,8 +2046,14 @@ class AssistentePanel extends HTMLElement {
         if (si) this._azione(cest, () => this.call("mail_cestina", { keys: scelte.map((x) => x.key), conferma: true }), "Mail nel cestino.",
           () => { sel.clear(); modo = false; aggiornaBarra(); carica(); });
       });
-      barra.appendChild(h("span", { class: "n", "aria-live": "polite", text: sel.size ? sel.size + (sel.size === 1 ? " selezionata" : " selezionate") : "Tocca le mail da cestinare" }));
-      barra.appendChild(tutte); barra.appendChild(cest);
+      const arch = h("button", { class: "btn" }, "Archivia");
+      const noi = h("button", { class: "btn" }, "Non mi interessa");
+      arch.disabled = noi.disabled = !sel.size;
+      const dopoSel = () => { sel.clear(); modo = false; aggiornaBarra(); carica(); };
+      arch.addEventListener("click", () => { const k = visibili.filter((x) => sel.has(x.key)).map((x) => x.key); if (k.length) this._archivia(arch, k, dopoSel); });
+      noi.addEventListener("click", () => { const k = visibili.filter((x) => sel.has(x.key)).map((x) => x.key); if (k.length) this._nonInteressa(noi, k, dopoSel); });
+      barra.appendChild(h("span", { class: "n", "aria-live": "polite", text: sel.size ? sel.size + (sel.size === 1 ? " selezionata" : " selezionate") : "Tocca le mail da gestire" }));
+      barra.appendChild(tutte); barra.appendChild(arch); barra.appendChild(noi); barra.appendChild(cest);
     };
     const segnaSelezione = () => {
       for (const r of lista.querySelectorAll ? lista.querySelectorAll(".row[data-key]") : []) {
@@ -2982,7 +3020,11 @@ class AssistentePanel extends HTMLElement {
       const apple = mid
         ? h("a", { class: "btn", href: "message://%3C" + encodeURIComponent(mid) + "%3E", role: "button", "aria-label": "Apri questa mail nell'app Mail di Apple" }, "Apri in Mail")
         : h("button", { class: "btn", disabled: "true", title: "Questa mail non ha un identificativo da aprire in Mail" }, "Apri in Mail");
-      b.appendChild(h("div", { class: "btns" }, h("div", { class: "btn-row" }, chiedi, apple, cestina)));
+      const archD = h("button", { class: "btn" }, "Archivia");
+      archD.addEventListener("click", () => this._archivia(archD, [key], () => this._chiudiDettaglio()));
+      const noiD = h("button", { class: "btn" }, "Non mi interessa");
+      noiD.addEventListener("click", () => this._nonInteressa(noiD, [key], () => this._chiudiDettaglio()));
+      b.appendChild(h("div", { class: "btns" }, h("div", { class: "btn-row" }, chiedi, apple), h("div", { class: "btn-row" }, archD, noiD, cestina)));
       if (mid) b.appendChild(h("div", { class: "imp-foot", text: "«Apri in Mail» funziona se la stessa casella \u00E8 configurata nell'app Mail di Apple." }));
     });
   }
