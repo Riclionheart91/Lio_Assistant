@@ -329,6 +329,7 @@ export function disegnaCasa(h, contenitore, call, opz) {
       const r = await call("casa_home");
       dati = r && typeof r === "object" ? r : { vuota: true, stanze: [] };
       if (!Array.isArray(dati.stanze)) dati.stanze = [];
+      if (opz.salvaCopia && !dati.vuota) { try { opz.salvaCopia(dati); } catch (e) { /* ignora */ } }
     } catch (err) {
       if (!dati) {
         svuota(corpo);
@@ -340,6 +341,10 @@ export function disegnaCasa(h, contenitore, call, opz) {
     }
     if (dati.vuota || !dati.stanze.some((s) => (s.entita || []).length)) { vuoto(); return; }
     costruisciNav(); render();
+  }
+  /* ultimo stato noto (da una copia locale recente): si vede subito, poi ricarica() porta quello fresco */
+  if (opz.copia && typeof opz.copia === "object" && Array.isArray(opz.copia.stanze) && opz.copia.stanze.some((s) => (s.entita || []).length)) {
+    dati = opz.copia; costruisciNav(); render();
   }
   ricarica();
   caricaGuarda();

@@ -39,6 +39,42 @@ document.getElementById("entra").addEventListener("click", () => {
   creaAutenticazione(origine).iniziaAccesso();
 });
 
+/* Avvio veloce: con una versione nota (versione.json, solo app pubblicata) il codice si carica con ?v=<versione>, cosi' il browser
+ * e il service worker lo tengono in cache; la versione nuova si scopre in background (banner "Nuova versione"). Dove versione.json
+ * non c'e' (Home Assistant) resta il vecchio comportamento: indirizzo diverso a ogni avvio. */
+const CH_VER = "lio_versione_codice";
+const VER_OK = /^[0-9a-f]{12}$/;
+async function leggiVersioneRete(attesaMs) {
+  try {
+    const ac = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const t = ac ? setTimeout(() => ac.abort(), attesaMs) : null;
+    const r = await fetch("versione.json?t=" + Date.now(), { cache: "no-store", signal: ac ? ac.signal : undefined });
+    if (t) clearTimeout(t);
+    if (!r.ok) return null;
+    const d = await r.json();
+    const v = String((d && (d.versione != null ? d.versione : d.version)) || "");
+    return VER_OK.test(v) ? v : null;
+  } catch (e) { return null; }
+}
+async function suffissoCodice() {
+  let nota = null;
+  try { nota = localStorage.getItem(CH_VER); } catch (e) { /* niente */ }
+  if (nota && !VER_OK.test(nota)) nota = null;
+  if (nota) {
+    // parto subito con quella nota; se in rete ce n'e' una nuova la ricordo per il prossimo avvio (e il banner la segnala)
+    leggiVersioneRete(8000).then((v) => { if (v && v !== nota) { try { localStorage.setItem(CH_VER, v); } catch (e) { /* niente */ } } });
+    return "?v=" + nota;
+  }
+  const v = await leggiVersioneRete(3000);
+  if (v) { try { localStorage.setItem(CH_VER, v); } catch (e) { /* niente */ } return "?v=" + v; }
+  return "?v=" + Date.now();
+}
+function registraServiceWorker() {
+  if (!("serviceWorker" in navigator)) return;
+  const vai = () => navigator.serviceWorker.register("./sw.js").catch(() => {});
+  if (document.readyState === "complete") setTimeout(vai, 1500); else window.addEventListener("load", () => setTimeout(vai, 1500), { once: true });
+}
+
 async function parti() {
   const origine = origineSalvata();
   if (!origine) { mostraLogin("", ""); return; }
@@ -54,7 +90,7 @@ async function parti() {
   const u = new URL(origine);
   const hass = creaHass({ wsUrl: (u.protocol === "https:" ? "wss://" : "ws://") + u.host + "/api/websocket",
     ottieniToken: auth.ottieniToken, WS: WebSocket });
-  await import("./panel_main.js?v=" + Date.now());
+  await import("./panel_main.js" + (await suffissoCodice()));
   const el = document.createElement("assistente-panel");
   document.body.appendChild(el);
   el.narrow = window.innerWidth < 870;
@@ -63,5 +99,6 @@ async function parti() {
   // tornando all'app il telefono puo' aver chiuso il collegamento: lo riapro subito
   document.addEventListener("visibilitychange", () => { if (!document.hidden) hass.riconnetti(); });
   window.addEventListener("pageshow", () => hass.riconnetti());
+  registraServiceWorker();
 }
 parti();

@@ -1,10 +1,12 @@
 /* Collega i moduli extra al pannello. Ogni pezzo e' isolato: se uno fallisce, il resto di Lio funziona lo stesso. */
 const sfx = new URL(import.meta.url).search;
 const carica = (n) => import("./" + n + sfx).catch(() => null);
-const [AGG, CODA, GESTI, AZ, CASA, DIN] = await Promise.all([carica("lio_extra_aggiorna.js"), carica("lio_extra_coda.js"), carica("lio_extra_gesti.js"), carica("lio_extra_azioni.js"), carica("lio_extra_casa.js"), carica("lio_extra_dinamiche.js")]);
+const [AGG, CODA, GESTI, AZ, DIN] = await Promise.all([carica("lio_extra_aggiorna.js"), carica("lio_extra_coda.js"), carica("lio_extra_gesti.js"), carica("lio_extra_azioni.js"), carica("lio_extra_dinamiche.js")]);
+/* versione con cui e' stato caricato il codice (?v=<12 esadecimali> messo da lio_main.js): serve a segnalare il nuovo quando il codice arriva dalla cache. */
+const versioneCaricata = () => { const m = /[?&]v=([0-9a-f]{12})(?![0-9a-f])/.exec(sfx); return m ? m[1] : null; };
 const prova = (f) => { try { return f(); } catch (e) { return undefined; } };
 
-export const CSS_INTEGRA = (AZ ? AZ.CSS_EXTRA : "") + (CASA ? CASA.CSS_CASA : "") + `
+export const CSS_INTEGRA = (AZ ? AZ.CSS_EXTRA : "") + `
 .banner-aggiorna{position:absolute;left:14px;right:14px;top:calc(env(safe-area-inset-top,0px) + 8px);z-index:9;display:flex;align-items:center;gap:10px;background:var(--accent);color:var(--on-accent,#fff);border-radius:16px;padding:10px 14px;box-shadow:0 6px 20px rgba(0,0,0,.35)}
 .banner-aggiorna .t{flex:1;font-weight:650}.banner-aggiorna button{border:none;border-radius:12px;min-height:36px;padding:0 12px;font-weight:700;background:rgba(255,255,255,.22);color:inherit}
 .dim-testo{display:flex;flex-direction:column;gap:10px}.dim-testo .lbl{display:none}
@@ -16,7 +18,19 @@ export const CSS_INTEGRA = (AZ ? AZ.CSS_EXTRA : "") + (CASA ? CASA.CSS_CASA : ""
 .coda-badge{position:absolute;right:14px;top:calc(env(safe-area-inset-top,0px) + 8px);z-index:8}
 `;
 
-export const disegnaCasa = CASA ? CASA.disegnaCasa : null;
+/* Casa (modulo pesante, solo quando si apre la schermata): carica a richiesta, inserisce il suo CSS una volta sola e disegna.
+   Ritorna una promessa: true se disegnata, false se il modulo non c'e'. `p` (facoltativo) e' il pannello, per il CSS nello shadow root. */
+let _casaP = null;
+export function apriCasa(h, contenitore, call, opz, p) {
+  if (!_casaP) _casaP = carica("lio_extra_casa.js");
+  return _casaP.then((CASA) => {
+    if (!CASA) return false;
+    if (p && p.shadowRoot && !p._cssCasa) { p._cssCasa = true; const st = document.createElement("style"); st.textContent = CASA.CSS_CASA; p.shadowRoot.appendChild(st); }
+    while (contenitore.firstChild) contenitore.removeChild(contenitore.firstChild);
+    CASA.disegnaCasa(h, contenitore, call, opz);
+    return true;
+  });
+}
 
 /* all'avvio del pannello (dopo il disegno delle schede) */
 export function integra(p, W) {
@@ -31,7 +45,7 @@ export function integra(p, W) {
   }
   if (AGG) prova(() => {
     AGG.applicaDimensioneTesto(p, AGG.leggiDimensioneTesto(W.localStorage), () => p._scalaTesto());
-    p._agg = AGG.creaAggiornatore({ doc: document, host: p.shadowRoot, url: new URL("versione.json", import.meta.url).href,
+    p._agg = AGG.creaAggiornatore({ doc: document, host: p.shadowRoot, url: new URL("versione.json", import.meta.url).href, versioneCorrente: versioneCaricata(),
       inSospeso: () => !!(p._coda && p._coda.inAttesa()), online: () => W.navigator.onLine !== false });
     p._agg.avvia();
   });

@@ -63,7 +63,20 @@ function clear(e) {
 
 const W = typeof window !== "undefined" ? window : globalThis;
 /* Moduli extra (aggiornamento, coda offline, gesti, azioni, notifiche): se non si caricano, Lio funziona uguale. */
-const CENTRO = await import("./lio_extra_centro.js" + (typeof import.meta !== "undefined" ? new URL(import.meta.url).search : "")).catch(() => null);
+const SFX = typeof import.meta !== "undefined" ? new URL(import.meta.url).search : "";
+/* Centro di Lio: modulo pesante e secondario, caricato solo quando serve (import dinamico, una volta sola). */
+let CENTRO = null;
+let _centroP = null;
+function caricaCentro(el) {
+  if (!_centroP) _centroP = import("./lio_extra_centro.js" + SFX).then((m) => { CENTRO = m; return m; }).catch(() => null);
+  return _centroP.then((m) => {
+    if (m && el && el.shadowRoot && !el._cssCentro) { el._cssCentro = true; const st = document.createElement("style"); st.textContent = m.CSS; el.shadowRoot.appendChild(st); }
+    return m;
+  });
+}
+/* Letture lente di sola lettura con copia locale + elenco proposte leggero (modulo piccolo, non blocca l'avvio). */
+let LET = null;
+const LETTURA = import("./lio_extra_lettura.js" + SFX).then((m) => { LET = m; return m; }).catch(() => null);
 const EXTRA = await import("./lio_extra_integra.js" + (typeof import.meta !== "undefined" ? new URL(import.meta.url).search : "")).catch(() => null);
 const ICONS = {
   oggi: ["M12 8a4 4 0 100 8 4 4 0 000-8z", "M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"],
@@ -733,9 +746,25 @@ class AssistentePanel extends HTMLElement {
     try {
       for (let i = localStorage.length - 1; i >= 0; i--) {
         const k = localStorage.key(i);
-        if (k && /^assistente_cache_(oggi|posta|wallet)/.test(k)) localStorage.removeItem(k);
+        if (k && /^assistente_cache_(oggi|posta|wallet|r_)/.test(k)) localStorage.removeItem(k);
       }
     } catch (e) { /* ignora */ }
+    if (this._copie) this._copie.svuota();
+  }
+
+  /* Copie locali delle letture di sola lettura (null se il modulo non e' ancora arrivato o manca lo storage). */
+  _copieOra() {
+    if (!this._copie && LET) { try { this._copie = LET.creaCopie({ storage: localStorage }); } catch (e) { /* ignora */ } }
+    return this._copie || null;
+  }
+
+  /* Lettura con copia: onCopia(dati) mostra subito l'ultimo dato noto; il valore ritornato e' quello fresco.
+     Solo per i comandi elencati in lio_extra_lettura.js; per tutto il resto e' identica a call(). */
+  async _leggi(cmd, args, onCopia) {
+    await LETTURA;
+    const c = this._copieOra();
+    if (!c) return this.call(cmd, args);
+    return c.leggiConCopia((x, a) => this.call(x, a), cmd, args || {}, onCopia);
   }
 
   call(cmd, args, attesaMs) {
@@ -784,7 +813,7 @@ class AssistentePanel extends HTMLElement {
       } catch (e) { /* niente */ }
     }
     const style = document.createElement("style");
-    style.textContent = CSS + CSS_IOS + (EXTRA ? EXTRA.CSS_INTEGRA : "") + (CENTRO ? CENTRO.CSS : "");
+    style.textContent = CSS + CSS_IOS + (EXTRA ? EXTRA.CSS_INTEGRA : "");
     this._content = h("div", { class: "scroll", role: "main" });
     this._tabbar = h("nav", { class: "tabbar", "aria-label": "Schede" });
     this._overlay = h("div");
@@ -833,15 +862,17 @@ class AssistentePanel extends HTMLElement {
 
   /* Centro di Lio: proposte, controlli, autonomia, IA, fornitori. Se il modulo non c'e' lo dice e basta. */
   _apriCentro(sez) {
-    if (!CENTRO) { this._toast("Questa parte non è ancora disponibile sul tuo Lio."); return; }
-    CENTRO.apriCentro(this, h, sez);
+    caricaCentro(this).then((C) => {
+      if (!C) { this._toast("Questa parte non è ancora disponibile sul tuo Lio."); return; }
+      C.apriCentro(this, h, sez);
+    });
   }
 
   _apriMittentiScartati(dopo) {
     this._foglio("Mittenti che non ti interessano", (cp) => {
       const box = h("div", { class: "sec" });
       cp.appendChild(box);
-      const carica = () => this.call("mittenti_rifiutati", {}).then((d) => {
+      const mostra = (d) => {
         clear(box);
         const l = (d && d.mittenti) || [];
         if (!l.length) { box.appendChild(this._msg("Nessun mittente scartato.")); return; }
@@ -850,7 +881,8 @@ class AssistentePanel extends HTMLElement {
           b.addEventListener("click", () => this._azione(b, () => this.call("mittente_riprendi", { addr: a, conferma: true }), "Di nuovo tra le tue mail.", () => { carica(); if (dopo) dopo(); }));
           return h("div", { class: "row" }, h("div", { class: "m" }, h("span", { class: "tt", text: a })), b);
         })));
-      }, () => { clear(box); box.appendChild(this._msg("Non riesco a leggere l'elenco adesso.")); });
+      };
+      const carica = () => this._leggi("mittenti_rifiutati", {}, mostra).then(mostra, () => { clear(box); box.appendChild(this._msg("Non riesco a leggere l'elenco adesso.")); });
       carica();
     });
   }
@@ -860,7 +892,7 @@ class AssistentePanel extends HTMLElement {
     this._foglio("Accantonamenti", (cp, chiudi) => {
       const box = h("div", { class: "sec" });
       cp.appendChild(box);
-      const carica = () => this.call("accantonamenti", {}).then((d) => disegna(d || {}), () => { clear(box); box.appendChild(this._msg("Non riesco a leggere gli accantonamenti adesso.")); });
+      const carica = () => this._leggi("accantonamenti", {}, (d) => disegna(d || {})).then((d) => disegna(d || {}), () => { clear(box); box.appendChild(this._msg("Non riesco a leggere gli accantonamenti adesso.")); });
       const pc = (n) => String(n).replace(".", ",") + "%";
       const modifica = (v, d) => {
         const nome = h("input", { class: "search", type: "text", maxlength: "40", placeholder: "Nome (es. Vacanze)", "aria-label": "Nome", value: v.nome || "" });
@@ -1601,8 +1633,19 @@ class AssistentePanel extends HTMLElement {
     box.appendChild(h("button", { class: "back", "aria-label": "Torna a Oggi", onclick: () => { this._showCasa = false; this._go("oggi"); } }, icon("indietro", 22), "Oggi"));
     const corpo = h("div", { class: "casa-corpo" });
     box.appendChild(corpo);
-    if (EXTRA && EXTRA.disegnaCasa) EXTRA.disegnaCasa(h, corpo, (c, a) => this.call(c, a), { onImpostazioni: () => { this._showCasa = false; this._impSez = "casa"; this._go("impostazioni"); } });
-    else corpo.appendChild(this._msg("La schermata Casa non è disponibile.", true));
+    const gen = this._gen;
+    const nonDisp = () => { if (gen === this._gen) { clear(corpo); corpo.appendChild(this._msg("La schermata Casa non è disponibile.", true)); } };
+    if (!EXTRA || !EXTRA.apriCasa) { nonDisp(); return; }
+    corpo.appendChild(this._spinner());
+    // il modulo Casa si scarica solo ora; l'ultimo stato noto (max 10 min) si vede subito, poi arriva quello fresco
+    LETTURA.then(() => {
+      const c = this._copieOra();
+      const k = c ? c.leggi("casa_home", {}) : null;
+      return EXTRA.apriCasa(h, corpo, (cmd, a) => this.call(cmd, a), {
+        copia: k ? k.dati : null,
+        salvaCopia: (d) => { if (c) c.salva("casa_home", {}, d); },
+        onImpostazioni: () => { this._showCasa = false; this._impSez = "casa"; this._go("impostazioni"); } }, this);
+    }).then((ok) => { if (!ok) nonDisp(); }, nonDisp);
   }
 
   _foglioAttivita() {
@@ -1736,9 +1779,9 @@ class AssistentePanel extends HTMLElement {
   /* Lio propone: al massimo 3 schede con azioni da toccare. Le azioni che scrivono chiedono sempre conferma. */
   /* "Lio ha N cose da farti guardare": si vede solo se ci sono proposte aperte; ogni errore e' ignorato. */
   _cardProposte(box) {
-    if (!CENTRO) return;
     const gen = this._gen;
-    CENTRO.elencoProposte((c, a) => this.call(c, a)).then((r) => {
+    LETTURA.then((L) => (L ? L.elencoProposte((c, a) => this.call(c, a)) : null)).then((r) => {
+      if (!r) return;
       const n = r.voci.length;
       if (gen !== this._gen || !n) return;
       const l = h("div", { class: "list" }, this._rigaVoce("Lio ha " + n + (n === 1 ? " cosa" : " cose") + " da farti guardare", "Proposte da approvare o ignorare", "", () => this._apriCentro("proposte"), "centro-proposte", ["lampo", "var(--accent)"]));
@@ -2670,7 +2713,7 @@ class AssistentePanel extends HTMLElement {
       this._confrontoMercato(b);
       this._confrontoOfferta(b, ricarica);
       b.appendChild(h("div", { class: "kv", style: "text-align:center;opacity:.6;font-size:.75em", text: "Versione " + VERSIONE_APP }));
-    });
+    }, "wallet_bollette");
     ricarica();
   }
 
@@ -3646,6 +3689,7 @@ class AssistentePanel extends HTMLElement {
   _azione(btn, fn, okMsg, dopo) {
     btn.disabled = true;
     return fn().then(() => {
+      if (this._copie) this._copie.svuota();  // dopo una scrittura le copie delle letture (accantonamenti, mittenti...) non valgono piu'
       if (okMsg) this._toast(okMsg);
       if (!dopo) return;
       this._morbido = true;  // il ridisegno che segue tiene scorrimento e contenuto (vedi _carica e _go)
@@ -4073,7 +4117,9 @@ class AssistentePanel extends HTMLElement {
       manda();
     });
     const mic = h("button", { class: "icon-btn", "aria-label": "Parla all'assistente", "aria-pressed": "false" }, icon("microfono", 22));
-    const ragiona = CENTRO && !ctx ? CENTRO.interruttoreRagiona(this, h) : null;
+    // l'interruttore "Ragiona su più aree" viene dal Centro: lo carico ora e lo appendo appena pronto
+    const ragiona = !ctx ? h("div", { class: "ragiona-slot" }) : null;
+    if (ragiona) caricaCentro(this).then((C) => { if (C) ragiona.appendChild(C.interruttoreRagiona(this, h)); });
     const segna = (testo) => { campo.placeholder = testo || segnaposto; };
 
     /* -- Conversazione a voce: registro, il Raspberry trascrive (Whisper, in casa), rispondo, riascolto. -- */
@@ -4839,7 +4885,7 @@ class AssistentePanel extends HTMLElement {
       const daControllare = elenco.filter((x) => !okServ(x)).length;
       const g = (...righe) => b.appendChild(h("div", { class: "list" }, righe));
       const rLio = this._impRiga("lampo", "var(--accent)", "Lio: controlli e autonomia", "", () => this._apriCentro());
-      if (CENTRO) { const gen0 = this._gen; CENTRO.elencoProposte((c, a) => this.call(c, a)).then((r) => { if (gen0 === this._gen && r.voci.length) rLio._v.textContent = String(r.voci.length); }, () => {}); }
+      { const gen0 = this._gen; LETTURA.then((L) => (L ? L.elencoProposte((c, a) => this.call(c, a)) : null)).then((r) => { if (r && gen0 === this._gen && r.voci.length) rLio._v.textContent = String(r.voci.length); }, () => {}); }
       g(rLio);
       g(this._impRiga("collega", "#0F6E64", "Collegamenti", !elenco.length ? "" : (daControllare ? daControllare + " da controllare" : "Tutto ok"), () => this._impVai("collegamenti")));
       const rSoldi = this._impRiga("wallet", "#B45309", "Soldi", String(s.soglia_risparmio === undefined ? 30 : s.soglia_risparmio).replace(".", ",") + " \u20AC", () => this._impVai("soldi"));
