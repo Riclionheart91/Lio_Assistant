@@ -1640,7 +1640,9 @@ class AssistentePanel extends HTMLElement {
         // 2) cio' che Lio propone (al massimo 3, azioni che scrivono con conferma)
         const schedeLio = h("div", { class: "dec" });
         b.appendChild(schedeLio);
-        this._lioSchede(schedeLio, "oggi");
+        // "Lio ti propone" e "Altro da decidere" non stanno piu' in Oggi: stanno in un unico foglio "Da decidere"
+        const lioBox = h("div", { class: "dec" });
+        const pLio = this._lioSchede(lioBox, "oggi");
         this._cardProposte(schedeLio);
         // 4) Poi: posta, soldi, da comprare, scadenze
         const poi = h("section", { class: "sec", "aria-label": "Poi" }, h("div", { class: "eyebrow", text: "Poi" }));
@@ -1654,19 +1656,35 @@ class AssistentePanel extends HTMLElement {
           slot.mail.appendChild(this._rigaVoce(el.length + (el.length === 1 ? " mail da rispondere" : " mail da rispondere"),
             "La più urgente è di " + (el[0].mittente || "un mittente"), "", () => { this._postaElenco = false; this._go("posta"); }, null, ["mail", "#7CC4FF"]));
         }, () => {});
-        const altri = this._blocco("Altro da decidere", false);
+        const altri = this._blocco("Altro da decidere", true);
         altri.el.hidden = true;
+        let nAltri = 0;
+        const rigaDec = this._rigaVoce("Da decidere", "", "", () => this._foglio("Da decidere", (corpo) => {
+          corpo.appendChild(lioBox); corpo.appendChild(altri.el);
+        }), "oggi-da-decidere", ["lampo", "var(--accent)"]);
+        const bloccoDec = h("div", { class: "list" }, rigaDec);
+        bloccoDec.hidden = true;
+        const aggDec = () => {
+          if (gen !== this._gen) return;
+          const nLio = nSchede;
+          const n = nAltri + nLio;
+          bloccoDec.hidden = !n;
+          const sub = rigaDec._ss;
+          if (sub) sub.textContent = n === 1 ? "1 cosa da guardare" : n + " cose da guardare";
+        };
+        let nSchede = 0;
+        Promise.resolve(pLio).then((n) => { nSchede = n || 0; aggDec(); }, () => {});
         // la riga delle spese e' qui sopra, nel blocco restano bozze, sparite, proposte
         this._decisioni(altri.corpo, avvisi, (n, d) => {
           if (gen !== this._gen) return;
-          altri.num(n); altri.el.hidden = !n;
+          altri.num(n); altri.el.hidden = !n; nAltri = n; aggDec();
           const sp = d && d.spese;
           if (sp && sp.n) {
             slot.soldi.appendChild(this._rigaVoce(sp.n + (sp.n === 1 ? " spesa da verificare" : " spese da verificare"),
               (sp.prime || []).slice(0, 2).map((x) => (x.desc || "Spesa") + " " + euro(x.importo)).join(" · ") || "Categorie già proposte", "", () => this._go("wallet"), null, ["wallet", "#FFC46B"]));
           }
         }, true);
-        b.appendChild(altri.el);
+        b.appendChild(bloccoDec);
         this.call("inventario_manca").then((d) => {
           if (gen !== this._gen || !d || !(d.voci || []).length) return;
           slot.spesa.appendChild(this._rigaVoce("Da comprare · " + (d.totale || d.voci.length), "Ciò che manca in casa", "", () => this._foglio("Da comprare", (corpo) => {
@@ -1735,8 +1753,8 @@ class AssistentePanel extends HTMLElement {
 
   _lioSchede(box, tab) {
     const gen = this._gen;
-    this.call("lio_suggerimenti", { tab }).then((d) => {
-      if (gen !== this._gen || !d || !(d.schede || []).length) return;
+    return this.call("lio_suggerimenti", { tab }).then((d) => {
+      if (gen !== this._gen || !d || !(d.schede || []).length) return 0;
       const sez = h("section", { class: "sec" }, h("div", { class: "eyebrow", text: "Lio ti propone" }));
       for (const sc of d.schede.slice(0, 3)) {
         const riga = h("div", { class: "adesso" }, h("div", { class: "eb", text: sc.tipo === "casa" ? "Casa" : "Da fare" }),
@@ -1765,7 +1783,8 @@ class AssistentePanel extends HTMLElement {
         sez.appendChild(riga);
       }
       box.appendChild(sez);
-    }).catch(() => {});
+      return Math.min(3, d.schede.length);
+    }).catch(() => 0);
   }
 
   /* Carta compatta con cio' che manca in casa (sola lettura, dall'inventario). Se non c'e' niente, non compare. */
