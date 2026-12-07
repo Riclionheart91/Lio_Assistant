@@ -2,7 +2,11 @@
    e ha un browser di cartelle essenziale (sfoglia, rinomina, sposta, cestina, nuova cartella).
    Ogni scrittura chiede una conferma esplicita e parte con conferma:true; "cestina" sposta nel cestino del provider (mai eliminazione definitiva)
    e dove il provider lo permette c'è "Annulla" (ripristino dal cestino, nome o cartella di prima).
-   iCloud Drive non ha un accesso ufficiale: qui si spiega e basta.
+   Google Drive, OneDrive, MEGA e iCloud Drive hanno la STESSA scheda e lo stesso foglio "Collega": cambia solo il passaggio delle
+   credenziali (collegamento "oauth": finestra di login del provider; collegamento "rclone": email/ID Apple e password nel foglio,
+   poi per iCloud il codice a 6 cifre). Una sola funzione di scheda e una sola di foglio, parametrizzate da pr.collegamento.
+   Password e codice 2FA: solo in campi del foglio e nella chiamata al motore; subito dopo l'invio i campi e le variabili si azzerano;
+   mai in toast, log o testo della pagina.
    Il Raspberry fa lo scambio del codice e tiene i token: qui non passano mai (si vede solo "collegato").
    Su iPhone con l'app a schermo intero il popup puo' essere bloccato o aprirsi fuori dall'app: si puo' sempre incollare il codice a mano.
    Nessuna scrittura parte senza un tocco di conferma. Solo variabili del tema nei colori.
@@ -48,7 +52,7 @@ const PERMESSI = { lettura_scrittura: ["Lettura e scrittura", "ok"], sola_lettur
 
 const STATI = {
   collegato: ["Collegato", "ok"], non_collegato: ["Non collegato", ""], da_configurare: ["Da configurare", "warn"],
-  da_ricollegare: ["Da ricollegare", "warn"], non_supportato: ["Non collegabile", ""],
+  da_ricollegare: ["Da ricollegare", "warn"],
 };
 
 /* Indirizzo di ritorno del popup: la pagina cloud_redirect.html accanto all'app. Va registrato uguale nella console del provider. */
@@ -85,21 +89,27 @@ export function montaCloud(p, h, cp, opz) {
     let chiudiAscolto = () => {};
     const ricarica = () => { chiudiAscolto(); carica(); };
 
-    /* ---- collegamento: popup + ripiego "incolla il codice" */
-    const fineCodice = (pr, st, code, btn) => p._azione(btn, async () => {
-      await call("cloud_collega_completa", { provider: pr.id, state: st, code: String(code || "").trim(), conferma: true });
-    }, pr.nome + " collegato.", ricarica);
+    /* ---- collegamento: UN solo foglio "Collega <nome>" per tutti i cloud. Cambia solo il passaggio delle credenziali. */
+    const INTRO = "Lio potrà leggere i tuoi file e guardare lo spazio. Non elimina mai per sempre e non svuota il cestino. Le chiavi restano nel tuo Raspberry.";
+    const DETTAGLI = ["Lio potrà LEGGERE i tuoi file e guardare lo spazio; ogni modifica (dove consentita) chiede sempre la tua conferma.",
+      "Non elimina mai per sempre e non svuota il cestino.", "Le chiavi restano nel tuo Raspberry."];
+    const RE_NOME_MEGA = /^mega[a-z0-9_-]{0,20}$/;
 
-    const fogliaCodice = (pr, d) => p._foglio("Collega " + pr.nome, (c2, chiudi2) => {
+    /* oauth, passo 2: popup + ripiego "incolla il codice" (dentro lo stesso foglio) */
+    const mostraCodice = (pr, d, corpo, chiudi) => {
+      vuota(corpo);
       const campo = h("input", { class: "cl-campo", type: "text", "aria-label": "Codice di autorizzazione", placeholder: "Incolla qui il codice", autocomplete: "off", autocapitalize: "off", spellcheck: "false" });
       const vai = h("button", { class: "btn primary" }, "Completa il collegamento");
       const nota = h("div", { class: "cl-s", role: "status", text: "Autorizza nella finestra che si apre. Se non si apre, o si apre fuori dall'app, tocca il link qui sotto e poi incolla qui il codice che vedi." });
       const link = h("a", { class: "cl-link", href: d.url, target: "_blank", rel: "noopener", "aria-label": "Apri la pagina di autorizzazione" }, "Apri la pagina di autorizzazione");
+      const fine = (code) => p._azione(vai, async () => {
+        await call("cloud_collega_completa", { provider: pr.id, state: d.state, code: String(code || "").trim(), conferma: true });
+      }, pr.nome + " collegato.", ricarica).then(() => { if (chiudi) chiudi(); });
       vai.addEventListener("click", () => {
         if (!campo.value.trim()) { p._toast("Incolla prima il codice."); return; }
-        fineCodice(pr, d.state, campo.value, vai).then(() => { if (chiudi2) chiudi2(); });
+        fine(campo.value);
       });
-      c2.appendChild(h("div", { class: "cl-card" }, nota, link, campo, h("div", { class: "cl-btns" }, vai)));
+      corpo.appendChild(nota); corpo.appendChild(link); corpo.appendChild(campo); corpo.appendChild(h("div", { class: "cl-btns" }, vai));
       const w = apriPopup(d.url);
       if (!w) nota.textContent = "Il popup è stato bloccato: tocca il link, autorizza, poi incolla qui il codice.";
       chiudiAscolto = ascolta((ev) => {
@@ -107,45 +117,111 @@ export function montaCloud(p, h, cp, opz) {
         if (!m || m.state !== d.state || !m.code) return;
         if (origine && ev.origin && ev.origin !== origine) return;   // solo dalla pagina di ritorno della stessa app
         campo.value = m.code;
-        fineCodice(pr, d.state, m.code, vai).then(() => { if (chiudi2) chiudi2(); });
+        fine(m.code);
       });
-    });
+    };
 
-    const fogliaDevice = (pr, d) => p._foglio("Collega " + pr.nome, (c2, chiudi2) => {
+    /* oauth, passo 2 alternativo (OneDrive): codice da scrivere sulla pagina del provider */
+    const mostraDevice = (pr, d, corpo, chiudi) => {
+      vuota(corpo);
       const ho = h("button", { class: "btn primary" }, "Ho inserito il codice");
       ho.addEventListener("click", () => {
         ho.disabled = true;
         call("cloud_collega_completa", { provider: pr.id, state: d.state, conferma: true }).then((r) => {
           if (r && r.pronto === false) { ho.disabled = false; p._toast("Non ancora: finisci su Microsoft e riprova."); return; }
-          p._toast(pr.nome + " collegato."); if (chiudi2) chiudi2(); ricarica();
+          p._toast(pr.nome + " collegato."); if (chiudi) chiudi(); ricarica();
         }, (e) => { ho.disabled = false; p._toast(e.message || "Non riesco adesso."); });
       });
-      c2.appendChild(h("div", { class: "cl-card" },
-        h("div", { class: "cl-s", text: "Apri la pagina Microsoft e scrivi questo codice:" }),
-        h("div", { class: "cl-cod", role: "status", text: d.user_code || "" }),
-        h("a", { class: "cl-link", href: d.url, target: "_blank", rel: "noopener" }, "Apri la pagina di Microsoft"),
-        h("div", { class: "cl-btns" }, ho)));
-    });
+      corpo.appendChild(h("div", { class: "cl-s", text: "Apri la pagina Microsoft e scrivi questo codice:" }));
+      corpo.appendChild(h("div", { class: "cl-cod", role: "status", text: d.user_code || "" }));
+      corpo.appendChild(h("a", { class: "cl-link", href: d.url, target: "_blank", rel: "noopener" }, "Apri la pagina di Microsoft"));
+      corpo.appendChild(h("div", { class: "cl-btns" }, ho));
+    };
 
-    const collega = async (pr, btn, metodo) => {
-      const si = await p._conferma({ titolo: "Collegare " + pr.nome + "?", conferma: "Collega", testo: "Si apre la pagina di " + pr.nome + " per autorizzare lettura e scrittura.",
-        dettagli: ["Lio potrà LEGGERE e, solo con la tua conferma ogni volta, creare cartelle, rinominare, spostare e cestinare.", "Non elimina mai per sempre e non svuota il cestino.", "Le chiavi restano nel tuo Raspberry."] });
-      if (!si) return;
-      btn.disabled = true;
-      try {
-        const args = { provider: pr.id, conferma: true, redirect_uri: redirect };
-        if (metodo) args.metodo = metodo;
-        const d = await call("cloud_collega_avvia", args);
-        btn.disabled = false;
-        if (d && d.metodo === "device") fogliaDevice(pr, d); else fogliaCodice(pr, d);
-      } catch (e) { btn.disabled = false; p._toast(e.message || "Non riesco ad avviare il collegamento."); }
+    /* rclone, passo 2 (solo iCloud): codice a 6 cifre della verifica in due passaggi */
+    const mostra2fa = (pr, nome, corpo, chiudi) => {
+      vuota(corpo);
+      const cod = h("input", { class: "cl-campo", type: "text", inputmode: "numeric", maxlength: "6", "aria-label": "Codice di verifica a 6 cifre", placeholder: "Codice a 6 cifre", autocomplete: "off", autocapitalize: "off", spellcheck: "false" });
+      const ok = h("button", { class: "btn primary" }, "Conferma il codice");
+      corpo.appendChild(h("div", { class: "cl-s", role: "status", text: "Apple ha mandato un codice a 6 cifre ai tuoi dispositivi. Scrivilo qui." }));
+      corpo.appendChild(cod); corpo.appendChild(h("div", { class: "cl-btns" }, ok));
+      ok.addEventListener("click", async () => {
+        const c = String(cod.value || "").trim(); cod.value = "";
+        if (!/^\d{6}$/.test(c)) { p._toast("Il codice sono 6 cifre."); return; }
+        ok.disabled = true;
+        const args = { nome, codice: c, conferma: true };
+        try {
+          await call("cloud_rclone_2fa", args);
+          args.codice = "";
+          p._toast(pr.nome + " collegato."); if (chiudi) chiudi(); ricarica();
+        } catch (e) { args.codice = ""; ok.disabled = false; p._toast(e.message || "Non riesco adesso."); }
+      });
+    };
+
+    /* Il foglio: stessa intestazione, stesso testo, stesso pulsante finale. Nel mezzo solo il passaggio delle credenziali. */
+    const foglioCollega = (pr) => {
+      const rclone = pr.collegamento === "rclone";
+      const ric = pr.stato === "da_ricollegare" || (pr.stato === "collegato" && pr.ricollega_scrittura === true);
+      const verbo = ric ? "Ricollega" : "Collega";
+      const icloud = pr.tipo_rclone === "iclouddrive";
+      p._foglio("Collega " + pr.nome, (c2, chiudi2) => {
+        const corpo = h("div", { class: "cl-card" });
+        c2.appendChild(corpo);
+        const vai = h("button", { class: "btn primary", "aria-label": verbo + " " + pr.nome }, verbo);
+        let utente = null, pw = null, nomeC = null;
+        corpo.appendChild(h("div", { class: "cl-s", text: INTRO }));
+        if (rclone) {
+          if (pr.nuovo) nomeC = h("input", { class: "cl-campo", type: "text", "aria-label": "Nome dell'account (es. mega2)", placeholder: "Nome dell'account, es. mega2", value: pr.suggerito || "mega2", autocomplete: "off", autocapitalize: "off", spellcheck: "false" });
+          utente = h("input", { class: "cl-campo", type: "text", inputmode: "email", "aria-label": icloud ? "ID Apple" : "Email di MEGA", placeholder: icloud ? "ID Apple (email)" : "Email di MEGA", autocomplete: "off", autocapitalize: "off", spellcheck: "false" });
+          pw = h("input", { class: "cl-campo", type: "password", "aria-label": "Password", placeholder: icloud ? "Password dell'ID Apple" : "Password di MEGA", autocomplete: "off", autocapitalize: "off", spellcheck: "false" });
+          if (nomeC) corpo.appendChild(nomeC);
+          corpo.appendChild(utente); corpo.appendChild(pw);
+          corpo.appendChild(h("div", { class: "cl-s", text: icloud
+            ? "Serve la password normale dell'ID Apple (non quella per le app) e poi il codice di verifica. L'accesso vale 30 giorni, poi si ricollega. Funzione sperimentale."
+            : "La password passa da qui solo per creare il collegamento: non viene salvata né registrata." }));
+          if (!icloud) corpo.appendChild(h("a", { class: "cl-link", href: linkMega2fa, target: "_blank", rel: "noopener" }, "Account con verifica in due passaggi: guida"));
+        } else {
+          corpo.appendChild(h("div", { class: "cl-s", text: "Si apre la finestra di accesso di " + pr.nome + "." }));
+        }
+        corpo.appendChild(h("div", { class: "cl-btns" }, vai));
+        vai.addEventListener("click", async () => {
+          let nome = pr.id;
+          if (rclone) {
+            if (nomeC) nome = String(nomeC.value || "").trim();
+            if (nomeC && !RE_NOME_MEGA.test(nome)) { p._toast("Il nome deve iniziare con «mega» (lettere minuscole, numeri, - o _)."); return; }
+            if (!String(utente.value || "").trim() || !pw.value) { p._toast("Scrivi email e password."); return; }
+          }
+          const si = await p._conferma({ titolo: (ric ? "Ricollegare " : "Collegare ") + pr.nome + "?", conferma: verbo,
+            testo: rclone ? "Invio l'email e la password al tuo Raspberry per creare il collegamento." : "Si apre la pagina di " + pr.nome + " per autorizzare.", dettagli: DETTAGLI });
+          if (!si) return;
+          vai.disabled = true;
+          if (!rclone) {
+            try {
+              const args = { provider: pr.id, conferma: true, redirect_uri: redirect };
+              const d = await call("cloud_collega_avvia", args);
+              vai.disabled = false;
+              if (d && d.metodo === "device") mostraDevice(pr, d, corpo, chiudi2); else mostraCodice(pr, d, corpo, chiudi2);
+            } catch (e) { vai.disabled = false; p._toast(e.message || "Non riesco ad avviare il collegamento."); }
+            return;
+          }
+          const args = { tipo: pr.tipo_rclone, nome, utente: String(utente.value || "").trim(), password: pw.value, conferma: true };
+          pw.value = "";                      // la password esce subito dal campo: resta solo nella chiamata
+          try {
+            const r = await call(ric ? "cloud_rclone_ricollega" : "cloud_rclone_collega", args);
+            args.password = "";
+            if (r && r.serve_2fa) { vai.disabled = false; mostra2fa(pr, nome, corpo, chiudi2); return; }
+            p._toast(pr.nome + " collegato."); if (chiudi2) chiudi2(); ricarica();
+          } catch (e) { args.password = ""; vai.disabled = false; p._toast(e.message || "Non riesco adesso."); }
+        });
+      });
     };
 
     const scollega = async (pr, btn) => {
       const si = await p._conferma({ titolo: "Scollegare " + pr.nome + "?", conferma: "Scollega", pericolo: true,
-        testo: "Lio non potrà più leggere " + pr.nome + ". I tuoi file non vengono toccati.", dettagli: ["Le chiavi vengono cancellate dal Raspberry."] });
+        testo: "Lio non potrà più leggere " + pr.nome + ". I tuoi file non vengono toccati.", dettagli: ["Il collegamento e le chiavi vengono cancellati dal Raspberry."] });
       if (!si) return;
-      p._azione(btn, async () => { await call("cloud_scollega", { provider: pr.id, conferma: true }); }, pr.nome + " scollegato.", ricarica);
+      const rclone = pr.collegamento === "rclone";
+      p._azione(btn, async () => { await call(rclone ? "cloud_rclone_rimuovi" : "cloud_scollega", rclone ? { nome: pr.id, conferma: true } : { provider: pr.id, conferma: true }); }, pr.nome + " scollegato.", ricarica);
     };
 
     const impostazioni = (btn) => p._foglio("ID client", (c2, chiudi2) => {
@@ -299,6 +375,13 @@ export function montaCloud(p, h, cp, opz) {
       carica();
     });
 
+    let linkMega2fa = "https://rclone.org/mega/";
+    const riepilogo = (rp) => (rp && rp.totale ? h("div", { class: "cl-card" },
+      h("div", { class: "cl-t", text: "Spazio di tutti i cloud: " + bytes(rp.usato) + " di " + bytes(rp.totale) }),
+      h("div", { class: "cl-barra" + (rp.percentuale >= 85 ? " alta" : ""), role: "progressbar", "aria-label": "Spazio totale usato", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(Math.round(rp.percentuale || 0)) },
+        h("i", { style: "width:" + Math.max(0, Math.min(100, Number(rp.percentuale) || 0)) + "%" })),
+      h("div", { class: "cl-s", text: "Liberi " + bytes(rp.libero) + (rp.cloud ? " · " + rp.cloud + " cloud" : "") })) : null);
+
     /* ---- una scheda per provider */
     const scheda = (pr) => {
       const [et, cls] = STATI[pr.stato] || [pr.stato, ""];
@@ -315,34 +398,16 @@ export function montaCloud(p, h, cp, opz) {
       } else if (sp) {
         card.appendChild(h("div", { class: "cl-s", text: "Usati " + bytes(sp.usato) + " (senza limite dichiarato)" }));
       }
-      (pr.istruzioni || []).forEach((s, i) => card.appendChild(h("div", { class: "cl-s", text: (pr.stato === "non_supportato" ? "" : (i + 1) + ". ") + s })));
+      (pr.istruzioni || []).forEach((s, i) => card.appendChild(h("div", { class: "cl-s", text: (i + 1) + ". " + s })));
+      /* Stessi pulsanti, stesse etichette, stesso ordine per ogni cloud: Collega / Ricollega, Sfoglia i file, Scollega. */
       const btns = h("div", { class: "cl-btns" });
-      if (pr.id === "mega") return card;   // MEGA si gestisce dalla sezione Copie qui sopra: qui solo stato e spazio
-      if (pr.stato === "non_collegato" || pr.stato === "da_ricollegare") {
-        const b = h("button", { class: "btn primary" }, pr.stato === "da_ricollegare" ? "Ricollega" : "Collega");
-        b.addEventListener("click", () => collega(pr, b));
-        btns.appendChild(b);
-      }
-      if (pr.stato === "da_configurare") {
-        const b = h("button", { class: "btn primary" }, "Imposta ID client");
-        b.addEventListener("click", () => impostazioni(b));
-        btns.appendChild(b);
-      }
-      if (pr.stato === "collegato" && pr.ricollega_scrittura) {
-        const b = h("button", { class: "btn primary", "aria-label": "Ricollega " + pr.nome + " con permessi di scrittura" }, "Ricollega con permessi di scrittura");
-        b.addEventListener("click", () => collega(pr, b));
-        btns.appendChild(b);
-      }
-      if (pr.stato === "collegato") {
-        const b = h("button", { class: "btn plain", "aria-label": "Sfoglia " + pr.nome }, "Sfoglia i file");
-        b.addEventListener("click", () => sfoglia(pr));
-        btns.appendChild(b);
-      }
-      if (pr.stato === "collegato" || pr.stato === "da_ricollegare") {
-        const b = h("button", { class: "btn plain" }, "Scollega");
-        b.addEventListener("click", () => scollega(pr, b));
-        btns.appendChild(b);
-      }
+      const bt = (t, cls, fn, label) => { const b = h("button", { class: "btn " + cls, "aria-label": label || t }, t); b.addEventListener("click", () => fn(b)); btns.appendChild(b); };
+      if (pr.stato === "non_collegato") bt("Collega", "primary", () => foglioCollega(pr), "Collega " + pr.nome);
+      if (pr.stato === "da_ricollegare") bt("Ricollega", "primary", () => foglioCollega(pr), "Ricollega " + pr.nome);
+      if (pr.stato === "collegato" && pr.ricollega_scrittura) bt("Ricollega", "primary", () => foglioCollega(pr), "Ricollega " + pr.nome + " con permessi di scrittura");
+      if (pr.stato === "da_configurare" && pr.collegamento !== "rclone") bt("Imposta ID client", "primary", (b) => impostazioni(b));
+      if (pr.stato === "collegato" && pr.sfogliabile !== false) bt("Sfoglia i file", "plain", () => sfoglia(pr), "Sfoglia " + pr.nome);
+      if (pr.stato === "collegato" || pr.stato === "da_ricollegare") bt("Scollega", "plain", (b) => scollega(pr, b), "Scollega " + pr.nome);
       if (btns.children.length) card.appendChild(btns);
       return card;
     };
@@ -351,6 +416,7 @@ export function montaCloud(p, h, cp, opz) {
     const mostraAnalisi = (d) => {
       vuota(S2.corpo);
       if (!d.provider.length) { msg(S2.corpo, "Collega un cloud per vedere dove risparmiare."); return; }
+      { const rp2 = riepilogo(d.riepilogo); if (rp2) S2.corpo.appendChild(rp2); }
       S2.corpo.appendChild(h("div", { class: "cl-card" },
         h("div", { class: "cl-t", text: "Risparmio potenziale: " + bytes(d.risparmio_potenziale) }),
         h("div", { class: "cl-s", text: d.proposte_nuove ? d.proposte_nuove + " proposte nel Centro di Lio." : (d.avviso || "") })));
@@ -390,7 +456,15 @@ export function montaCloud(p, h, cp, opz) {
       let r;
       try { r = await call("cloud_collega_stato", { spazio: true, redirect_uri: redirect }); } catch (e) { msg(S1.corpo, NON_DISP); msg(S2.corpo, NON_DISP); return; }
       vuota(S1.corpo);
-      for (const pr of ((r && r.provider) || []).filter((x) => x.id !== "icloud")) S1.corpo.appendChild(scheda(pr));   // iCloud rimandato: niente scheda
+      linkMega2fa = (r && r.link_guida_mega_2fa) || linkMega2fa;
+      const rp = riepilogo(r && r.riepilogo); if (rp) S1.corpo.appendChild(rp);
+      const elenco = (r && r.provider) || [];
+      for (const pr of elenco) S1.corpo.appendChild(scheda(pr));
+      const usati = new Set(elenco.map((x) => x.id));
+      let n = 2; while (usati.has("mega" + n)) n += 1;
+      const piuMega = h("button", { class: "btn plain" }, "Aggiungi un altro MEGA");
+      piuMega.addEventListener("click", () => foglioCollega({ id: "", nome: "MEGA", stato: "non_collegato", collegamento: "rclone", tipo_rclone: "mega", nuovo: true, suggerito: "mega" + n }));
+      S1.corpo.appendChild(h("div", { class: "cl-card" }, h("div", { class: "cl-s", text: "Più account MEGA = più spazio. Ognuno compare qui come una scheda a parte." }), h("div", { class: "cl-btns" }, piuMega)));
       if (!(r && r.provider && r.provider.length)) msg(S1.corpo, NON_DISP);
       attesa();
     }
