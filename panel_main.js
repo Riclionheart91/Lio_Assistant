@@ -4595,8 +4595,7 @@ class AssistentePanel extends HTMLElement {
     const stati = h("div", { class: "list" });
     const cons = h("div", { class: "list" });
     const nav = h("div", { class: "list" });
-    b.appendChild(h("section", { class: "sec" }, h("div", { class: "eyebrow", text: "Stato" }), stati));
-    b.appendChild(h("section", { class: "sec" }, h("div", { class: "eyebrow", text: "Cartelle consentite" }), cons,
+    b.appendChild(h("section", { class: "sec" }, h("div", { class: "eyebrow", text: "Cartelle che Lio può leggere" }), cons,
       h("div", { class: "imp-foot", text: "Leggo solo queste cartelle, in sola lettura (file fino a 2 MB). Prima dell'IA tolgo codici, IBAN e contatti. Se \u00E8 vuoto non leggo niente." })));
     b.appendChild(h("section", { class: "sec" }, h("div", { class: "eyebrow", text: "Aggiungi una cartella" }), nav));
     const riga = (t, s2, extra) => h("div", { class: "sw-row" }, h("div", { class: "m" }, h("div", { class: "tt", text: t }), s2 ? h("div", { class: "ss", text: s2 }) : null), extra || null);
@@ -4925,11 +4924,6 @@ class AssistentePanel extends HTMLElement {
       const rc = this._impRiga("nuvola", "#2B7A9B", "Copie e cloud", "", () => this._impVai("copie"));
       const listaDati = h("div", { class: "list" }, rc);
       b.appendChild(h("section", { class: "sec" }, h("div", { class: "eyebrow", text: "Dati" }), listaDati));
-      if (EXTRA && EXTRA.caricaCloud) EXTRA.caricaCloud().then((M) => {
-        const fn = M && M.apriCloud;   // lio_extra_cloud.js: apriCloud(p, h); se il file manca la voce non compare
-        if (typeof fn !== "function" || !listaDati) return;
-        listaDati.appendChild(this._impRiga("nuvola", "#2B7A9B", "Cloud", "", () => { Promise.resolve(fn(this, h)).catch(() => this._toast("Non riesco ad aprire Cloud adesso.")); }));
-      }, () => {});
       // Regole della casa (Home Assistant): la voce compare solo se il modulo c'e'
       const listaRegole = h("div", { class: "list" });
       const secRegole = h("section", { class: "sec", style: "display:none" }, h("div", { class: "eyebrow", text: "Regole della casa" }), listaRegole);
@@ -4937,6 +4931,7 @@ class AssistentePanel extends HTMLElement {
       if (EXTRA && EXTRA.caricaRegole) EXTRA.caricaRegole().then((M) => {
         const fn = M && M.apriRegole;   // lio_extra_regole.js: apriRegole(p, h)
         if (typeof fn !== "function") return;
+        if (M.CSS && !this._cssRegole) { this._cssRegole = true; const st = document.createElement("style"); st.textContent = M.CSS; this.shadowRoot.appendChild(st); }
         listaRegole.appendChild(this._impRiga("casa", "#A87B0B", "Regole di Home Assistant", "", () => { Promise.resolve(fn(this, h)).catch(() => this._toast("Non riesco ad aprire le regole adesso.")); }));
         secRegole.style.display = "";
       }, () => {});
@@ -5033,6 +5028,14 @@ class AssistentePanel extends HTMLElement {
     }
     if (sez === "copie" || sez === "cloud") {
       this._sezioneCopie(b);
+      // Google Drive, OneDrive e MEGA: stato, collegamento, spazio e risparmio (modulo caricato solo qui)
+      const boxCloud = h("div", { class: "sec" });
+      b.appendChild(boxCloud);
+      if (EXTRA && EXTRA.caricaCloud) EXTRA.caricaCloud().then((M) => {
+        if (!M || typeof M.montaCloud !== "function") return;
+        if (M.CSS && !this._cssCloud) { this._cssCloud = true; const st = document.createElement("style"); st.textContent = M.CSS; this.shadowRoot.appendChild(st); }
+        M.montaCloud(this, h, boxCloud);
+      }, () => {});
       this._sezioneCloud(b);
       return;
     }

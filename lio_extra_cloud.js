@@ -9,27 +9,26 @@
    Uso: import { apriCloud } from "./lio_extra_cloud.js"; apriCloud(p, h, opzioni?)  (opzioni per i test: apri, ascolta, redirect, origine) */
 
 export const CSS = `
-.cl-sec{display:flex;flex-direction:column;gap:6px;margin:0 0 18px}
-.cl-sec>.eyebrow{font-size:calc(13px * var(--ts,1));font-weight:400;letter-spacing:0;padding:0 16px;color:var(--sub);text-transform:none}
-.cl-lista{border-radius:12px;background:var(--bg);overflow:hidden}
-.cl-card{display:flex;flex-direction:column;gap:8px;padding:12px 16px;background:var(--bg);border-bottom:1px solid var(--sep)}
+.cl-sec{display:flex;flex-direction:column;gap:8px;margin:0 0 20px}
+.cl-lista{border-radius:22px;background:var(--card);overflow:hidden;overflow:clip;isolation:isolate}
+.cl-card{display:flex;flex-direction:column;gap:8px;padding:12px 16px;background:var(--card);border-bottom:1px solid var(--sep)}
 .cl-card:last-child{border-bottom:none}
-.cl-t{font-size:max(15px,calc(17px * var(--ts,1)));font-weight:600;color:var(--text);overflow-wrap:anywhere}
-.cl-s{font-size:calc(14px * var(--ts,1));line-height:19px;color:var(--sub);overflow-wrap:anywhere}
-.cl-riga{display:flex;align-items:center;gap:12px;min-height:44px}
+.cl-t{font-size:max(15px,calc(16px * var(--ts,1)));line-height:21px;font-weight:600;color:var(--text);overflow-wrap:anywhere}
+.cl-s{font-size:calc(13px * var(--ts,1));line-height:18px;color:var(--sub);overflow-wrap:anywhere}
+.cl-riga{display:flex;align-items:center;gap:12px;min-height:30px}
 .cl-riga>.m{flex:1;min-width:0}
 .cl-btns{display:flex;flex-wrap:wrap;gap:8px}
 .cl-btns .btn{min-height:44px;flex:1 1 130px}
-.cl-barra{height:8px;border-radius:4px;background:var(--field);overflow:hidden}
-.cl-barra>i{display:block;height:100%;border-radius:4px;background:var(--accent)}
+.cl-barra{height:6px;border-radius:3px;background:var(--field);overflow:hidden}
+.cl-barra>i{display:block;height:100%;border-radius:3px;background:var(--accent)}
 .cl-barra.alta>i{background:var(--warn-fg)}
-.cl-vuoto{padding:14px 16px;font-size:calc(15px * var(--ts,1));color:var(--sub);background:var(--bg);border-radius:12px}
-.cl-piede{padding:0 16px;font-size:calc(13px * var(--ts,1));line-height:18px;color:var(--sub)}
+.cl-vuoto{padding:14px 16px;font-size:calc(14px * var(--ts,1));color:var(--sub);background:var(--card);border-radius:22px}
+.cl-piede{padding:0 16px;font-size:calc(12px * var(--ts,1));line-height:16px;color:var(--sub)}
 .cl-campo{width:100%;min-height:44px;box-sizing:border-box;font-size:max(16px,calc(17px * var(--ts,1)));color:var(--text);background:var(--field);border:none;border-radius:10px;padding:10px 12px}
 .cl-cod{font-size:max(22px,calc(28px * var(--ts,1)));font-weight:700;letter-spacing:.12em;color:var(--text);text-align:center;padding:8px 0}
 .cl-voce{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;text-align:left;background:none;border:none;font:inherit;color:var(--text);padding:0;cursor:pointer}
 .cl-voce .m{flex:1;min-width:0;overflow-wrap:anywhere}
-.cl-banda{background:var(--field);border-radius:10px;padding:10px 12px;font-size:calc(14px * var(--ts,1));color:var(--text)}
+.cl-banda{background:var(--field);border-radius:10px;padding:10px 12px;font-size:calc(13px * var(--ts,1));color:var(--text)}
 .cl-link{display:flex;align-items:center;justify-content:center;min-height:44px;color:var(--accent);font-weight:600;text-decoration:none}
 `;
 
@@ -58,7 +57,13 @@ export function indirizzoRitorno(opz) {
   try { return new URL("cloud_redirect.html", location.href).href; } catch (e) { return ""; }
 }
 
+/* Foglio a se' (resta per chi lo vuole): stesso contenuto della sezione dentro Copie e cloud. */
 export function apriCloud(p, h, opz) {
+  p._foglio("Cloud", (cp) => montaCloud(p, h, cp, opz));
+}
+
+/* Disegna il cloud dentro `cp` (una sezione di Impostazioni o un foglio). */
+export function montaCloud(p, h, cp, opz) {
   opz = opz || {};
   const call = (c, a) => p.call(c, a);
   const redirect = indirizzoRitorno(opz);
@@ -73,8 +78,8 @@ export function apriCloud(p, h, opz) {
   const msg = (corpo, t) => { vuota(corpo); corpo.appendChild(h("div", { class: "cl-vuoto", role: "status", text: t })); };
   const badge = (t, cls) => h("span", { class: "badge " + (cls || ""), text: t });
 
-  p._foglio("Cloud", (cp, chiudi) => {
-    const S1 = sezione("I tuoi cloud", "Lio legge e, solo con la tua conferma, crea cartelle, rinomina, sposta e cestina. Non elimina mai per sempre e non svuota il cestino. I permessi si tolgono quando vuoi.");
+  {
+    const S1 = sezione("I tuoi cloud", "Ogni modifica chiede la tua conferma. Lio non elimina mai per sempre.");
     const S2 = sezione("Spazio e risparmio", "Stime da rivedere: Lio propone, decidi tu. Ogni cestino parte solo se approvi.");
     cp.appendChild(S1.el); cp.appendChild(S2.el);
     let chiudiAscolto = () => {};
@@ -312,15 +317,11 @@ export function apriCloud(p, h, opz) {
       }
       (pr.istruzioni || []).forEach((s, i) => card.appendChild(h("div", { class: "cl-s", text: (pr.stato === "non_supportato" ? "" : (i + 1) + ". ") + s })));
       const btns = h("div", { class: "cl-btns" });
+      if (pr.id === "mega") return card;   // MEGA si gestisce dalla sezione Copie qui sopra: qui solo stato e spazio
       if (pr.stato === "non_collegato" || pr.stato === "da_ricollegare") {
         const b = h("button", { class: "btn primary" }, pr.stato === "da_ricollegare" ? "Ricollega" : "Collega");
         b.addEventListener("click", () => collega(pr, b));
         btns.appendChild(b);
-        if (pr.id === "onedrive") {
-          const bd = h("button", { class: "btn plain", "aria-label": "Collega " + pr.nome + " con un codice" }, "Collega con un codice");
-          bd.addEventListener("click", () => collega(pr, bd, "device"));
-          btns.appendChild(bd);
-        }
       }
       if (pr.stato === "da_configurare") {
         const b = h("button", { class: "btn primary" }, "Imposta ID client");
@@ -366,8 +367,11 @@ export function apriCloud(p, h, opz) {
         const cest = (r.cestinabili || []).map((c) => c.tipo === "doppione"
           ? "Doppione: «" + c.nome + "» (" + bytes(c.dimensione) + ") in " + c.cartella + " — si propone di cestinarlo e tenere «" + c.tieni.nome + "» in " + c.tieni.cartella
           : "Non aperto da anni: «" + c.nome + "» (" + bytes(c.dimensione) + ") in " + c.cartella + " — si propone di cestinarlo");
+        const sug = r.solo_testo ? (r.suggerimenti || []) : [];
+        if (r.nota_parziale) righe.push(r.nota_parziale);
         S2.corpo.appendChild(h("div", { class: "cl-card" }, h("div", { class: "cl-t", text: r.nome }), righe.map((t) => h("div", { class: "cl-s", text: t })),
-          cest.length ? h("div", { class: "cl-t", text: "Da approvare nel Centro (restano nel cestino, recuperabili)" }) : null, cest.map((t) => h("div", { class: "cl-s", text: t }))));
+          cest.length ? h("div", { class: "cl-t", text: "Da approvare nel Centro (restano nel cestino, recuperabili)" }) : null, cest.map((t) => h("div", { class: "cl-s", text: t })),
+          sug.length ? h("div", { class: "cl-t", text: "Da sistemare a mano (su MEGA Lio non cancella)" }) : null, sug.map((t) => h("div", { class: "cl-s", text: t }))));
       }
       const cons = (d.confronto && d.confronto.consigli) || [];
       if (cons.length) S2.corpo.appendChild(h("div", { class: "cl-card" }, h("div", { class: "cl-t", text: "Quale usare" }), cons.map((t) => h("div", { class: "cl-s", text: t }))));
@@ -386,10 +390,10 @@ export function apriCloud(p, h, opz) {
       let r;
       try { r = await call("cloud_collega_stato", { spazio: true, redirect_uri: redirect }); } catch (e) { msg(S1.corpo, NON_DISP); msg(S2.corpo, NON_DISP); return; }
       vuota(S1.corpo);
-      for (const pr of (r && r.provider) || []) S1.corpo.appendChild(scheda(pr));
+      for (const pr of ((r && r.provider) || []).filter((x) => x.id !== "icloud")) S1.corpo.appendChild(scheda(pr));   // iCloud rimandato: niente scheda
       if (!(r && r.provider && r.provider.length)) msg(S1.corpo, NON_DISP);
       attesa();
     }
     carica();
-  });
+  }
 }
