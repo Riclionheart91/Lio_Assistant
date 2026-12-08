@@ -120,7 +120,7 @@ export const CSS = `
 .app .casa-corpo .cs{padding:0 0 var(--sp-6)}
 .app .casa-corpo .cs-segwrap{margin:var(--sp-1) 0 var(--sp-2);padding:var(--sp-1) 0}
 .app .cs-segwrap{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
-.app .cs-seg{height:var(--tap);border-radius:10px;background:var(--field);margin-right:28px}
-.app .cs-segb{height:calc(var(--tap) - 4px);line-height:calc(var(--tap) - 4px);border-radius:8px}
+.app .cs-seg{height:var(--tap);border-radius:0;background:transparent;margin-right:28px}
+.app .cs-segb{height:var(--tap);line-height:var(--tap);border-radius:10px;background:var(--card)}
 .app .cs-segb.on{background:var(--accent);color:var(--on-accent);box-shadow:none}
 `;

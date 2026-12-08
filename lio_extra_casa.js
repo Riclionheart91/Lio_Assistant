@@ -375,7 +375,7 @@ export function disegnaCasa(h, contenitore, call, opz) {
     return p ? testoStato(p) : "—";
   }
   const avvisoD = (d) => !!((d.sintesi && d.sintesi.avviso) || (d.apertura && d.apertura.stato === "aperta" && !(d.principale && tipoDi(d.principale) === "tapparella")));
-  const attivoD = (d) => (d.principale && !soloLettura(d.principale) ? attiva(d.principale) : (d.controlli || []).some((c) => commutabile(c) && attiva(c)) || apertoDi(d).length > 0);
+  const attivoD = (d) => (typeof d.attivo === "boolean" ? d.attivo : d.principale && !soloLettura(d.principale) ? attiva(d.principale) : (d.controlli || []).some((c) => commutabile(c) && attiva(c)) || apertoDi(d).length > 0);
   const controlliDi = (g) => { const o = []; for (const d of g.dispositivi || []) { if (commutabile(d.principale)) o.push(d.principale); o.push(...(d.controlli || []).filter(commutabile)); } return o; };
   function statoGruppo(g) {
     const ds = g.dispositivi || [], cs = controlliDi(g);
@@ -432,6 +432,7 @@ export function disegnaCasa(h, contenitore, call, opz) {
     const ap = dati && haContenuto(dati) ? apertureDi().filter((a) => a.stato !== "non disponibile") : [];
     if (!ap.length) { apBox.hidden = true; return; }
     const aperte = ap.filter((a) => a.stato === "aperta");
+    if (!aperte.length) { apBox.hidden = true; return; }                 // tutte chiuse: niente banner
     const testo = aperte.length ? (aperte.length === 1 ? aperte[0].nome + " aperta" : aperte.length + " aperte") : "Tutte chiuse";
     apBox.hidden = false;
     apBox.appendChild(h("button", { type: "button", class: "cs-ap" + (aperte.length ? " warn" : " ok"), "aria-label": "Porte e finestre: " + testo + ". Tocca per il dettaglio.",
@@ -614,7 +615,7 @@ export function disegnaCasa(h, contenitore, call, opz) {
       mostraErrore("Non riuscito: " + e.nome + (err && err.message ? " — " + err.message : "."));
     }
     occupati.delete(id); render();
-    if (vivo) setTimeout(aggiorna, 1200);                // il dispositivo ci mette un attimo: poi rileggo lo stato vero
+    if (vivo) { setTimeout(aggiorna, 800); setTimeout(aggiorna, 2500); setTimeout(aggiorna, 6000); }   // il dispositivo ci mette un attimo: rileggo lo stato vero subito, poi di nuovo
   }
 
   /* ---- Fogli dal basso ---- */
@@ -938,7 +939,7 @@ export function disegnaCasa(h, contenitore, call, opz) {
     } catch (e) { /* un giro perso: riprovo al prossimo */ }
     finally { inVolo = false; }
   }
-  const intervallo = opz.intervallo !== undefined ? opz.intervallo : (typeof window !== "undefined" ? 10000 : 0);
+  const intervallo = opz.intervallo !== undefined ? opz.intervallo : (typeof window !== "undefined" ? 5000 : 0);
   const vivo = intervallo > 0;
   function ferma() { fermo = true; if (livello.parentNode && livello.parentNode !== radice && livello.parentNode.removeChild) livello.parentNode.removeChild(livello); if (timer) { clearInterval(timer); timer = null; } }
   if (vivo) {
