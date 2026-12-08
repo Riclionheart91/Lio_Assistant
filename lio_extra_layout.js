@@ -4,7 +4,7 @@ export const CSS = `
 :host{--sp-1:4px;--sp-2:8px;--sp-3:12px;--sp-4:16px;--sp-5:20px;--sp-6:28px;
   --r-card:12px;--r-ctl:12px;--r-pill:999px;--tap:44px;
   --ombra:0 6px 22px var(--overlay);
-  --fondo-barra:calc(56px + 8px);--barra-giu:max(-12px,calc(env(safe-area-inset-bottom,0px) - 46px))}
+  --fondo-barra:calc(56px + 6px);--barra-giu:0px}
 /* ritmo verticale e margini laterali: gli stessi in tutte le schermate */
 .page{gap:var(--sp-5);padding:var(--sp-3) var(--sp-4) calc(var(--fondo-barra) + var(--sp-4))}
 .sec,.dec{gap:var(--sp-2)}
