@@ -4758,6 +4758,14 @@ class AssistentePanel extends HTMLElement {
       const sens = new Set((d && d.sensibili) || []);
       const gruppi = (d && d.gruppi) || [];
       box.appendChild(h("div", { class: "note", text: "Scegli cosa posso comandare dalla chat. Se non accendi niente, non tocco niente." }));
+      // nuovi dispositivi: li cerco ogni 6 ore e li propongo nel Centro; qui puoi farlo subito (non aggiungo mai niente da solo)
+      const cerca = h("button", { class: "btn plain", type: "button", text: "Cerca nuovi dispositivi" });
+      cerca.addEventListener("click", () => this._azione(cerca, async () => {
+        const r = await this.call("casa_nuovi_cerca", {});
+        this._toast(r && r.baseline ? "Ho memorizzato i dispositivi attuali: da ora ti propongo solo i nuovi." :
+          (r && r.nuovi ? r.nuovi + (r.nuovi === 1 ? " dispositivo nuovo: lo trovi nel Centro." : " dispositivi nuovi: li trovi nel Centro.") : "Nessun dispositivo nuovo."));
+      }, null));
+      box.appendChild(cerca);
       if (!gruppi.length) { box.appendChild(this._msg("Non vedo entità di Home Assistant da mostrare.")); return; }
       // per argomento (luci, tapparelle, clima...), non per stanza; le cose delicate vanno a parte
       const perArg = new Map();

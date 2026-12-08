@@ -202,12 +202,14 @@ export function disegnaCasa(h, contenitore, call, opz) {
   const piu = h("button", { type: "button", class: "cs-piu", "aria-label": "Azioni rapide", text: "⋯", onclick: () => { foglio = { tipo: "menu" }; disegnaFoglio(); } });
   const barra = h("div", { class: "cs-barra", hidden: true });   // pillole e «⋯» ci entrano solo con dati (disegnaBarra)
   const avviso = h("div", { class: "cs-err", role: "alert", hidden: true });
+  const apBox = h("div", { class: "cs-ap-box", hidden: true });           // «Porte e finestre»: una riga sotto le pillole
+  const aggiornato = h("div", { class: "cs-agg", role: "status", hidden: true });
   const guardaBox = h("div", { class: "cs-guarda" });
   const navBox = h("div", { class: "cs-segwrap" });
   const corpo = h("div", { class: "cs-corpo" });
   const livello = h("div", { class: "cs-livello" });
   svuota(contenitore);
-  [testa, barra, avviso, guardaBox, navBox, corpo, livello].forEach((n) => { if (n) radice.appendChild(n); });
+  [testa, barra, apBox, avviso, guardaBox, navBox, corpo, aggiornato, livello].forEach((n) => { if (n) radice.appendChild(n); });
   contenitore.appendChild(radice);
 
   function mostraErrore(m) { errore = m || ""; avviso.hidden = !errore; avviso.textContent = errore; }
@@ -324,6 +326,7 @@ export function disegnaCasa(h, contenitore, call, opz) {
   const apertoDi = (d) => (d.misure || []).filter((m) => (tipoDi(m) === "finestra" || tipoDi(m) === "porta") && attiva(m));
   function statoD(d) {
     const p = d.principale;
+    if (d.sintesi && d.sintesi.testo) return String(d.sintesi.testo);        // il backend sa già dire «Porta chiusa · 4,2° / -18°»
     if (p && !soloLettura(p)) {
       const x = testoStato(p), tm = (d.misure || []).find((m) => genereDato(m) === "temperatura");
       return tipoDi(p) === "clima" && x === "Acceso" && tm ? tempTesto(tm) : x;
@@ -334,6 +337,7 @@ export function disegnaCasa(h, contenitore, call, opz) {
     const m0 = (d.misure || [])[0]; if (m0) return testoStato(m0);
     return p ? testoStato(p) : "—";
   }
+  const avvisoD = (d) => !!((d.sintesi && d.sintesi.avviso) || (d.apertura && d.apertura.stato === "aperta" && !(d.principale && tipoDi(d.principale) === "tapparella")));
   const attivoD = (d) => (d.principale && !soloLettura(d.principale) ? attiva(d.principale) : (d.controlli || []).some((c) => commutabile(c) && attiva(c)) || apertoDi(d).length > 0);
   const controlliDi = (g) => { const o = []; for (const d of g.dispositivi || []) { if (commutabile(d.principale)) o.push(d.principale); o.push(...(d.controlli || []).filter(commutabile)); } return o; };
   function statoGruppo(g) {
@@ -374,8 +378,41 @@ export function disegnaCasa(h, contenitore, call, opz) {
     }
     return out;
   };
+  /* ---- Porte e finestre: l'elenco arriva dal backend (dati.aperture); col vecchio formato lo ricavo dai sensori ---- */
+  function apertureDi() {
+    if (Array.isArray(dati && dati.aperture)) return dati.aperture;
+    const o = [], vistiId = new Set();
+    const aggiungi = (m, stanza) => { const g = genereDato(m); if ((g !== "finestra" && g !== "porta") || vistiId.has(m.id)) return; vistiId.add(m.id);
+      o.push({ id: m.id, nome: m.nome, stanza: stanza || "", tipo: g, stato: attiva(m) ? "aperta" : "chiusa", cambiato: m.cambiato || "" }); };
+    for (const s of stanzeDati()) { for (const d of dispDi(s)) for (const m of d.misure || []) aggiungi(m, s.nome); for (const m of s.libere || []) aggiungi(m, s.nome); }
+    return o.sort((a, b) => (a.stato === "aperta" ? 0 : 1) - (b.stato === "aperta" ? 0 : 1));
+  }
+  const minutiDa = (iso) => { const t = Date.parse(iso || ""); if (!isFinite(t)) return null; return Math.max(0, Math.round((Date.now() - t) / 60000)); };
+  const testoDa = (iso) => { const m = minutiDa(iso); if (m === null) return ""; if (m < 1) return "ora"; if (m < 60) return "da " + m + " min"; if (m < 1440) return "da " + Math.floor(m / 60) + " h"; return "da " + Math.floor(m / 1440) + " g"; };
+  const nomeAp = (a) => (a.stanza && a.nome.toLowerCase().indexOf(a.stanza.toLowerCase()) < 0 ? a.nome + " · " + a.stanza : a.nome);
+  function disegnaAperture() {
+    svuota(apBox);
+    const ap = dati && haContenuto(dati) ? apertureDi().filter((a) => a.stato !== "non disponibile") : [];
+    if (!ap.length) { apBox.hidden = true; return; }
+    const aperte = ap.filter((a) => a.stato === "aperta");
+    const testo = aperte.length ? (aperte.length === 1 ? aperte[0].nome + " aperta" : aperte.length + " aperte") : "Tutte chiuse";
+    apBox.hidden = false;
+    apBox.appendChild(h("button", { type: "button", class: "cs-ap" + (aperte.length ? " warn" : " ok"), "aria-label": "Porte e finestre: " + testo + ". Tocca per il dettaglio.",
+      onclick: () => { foglio = { tipo: "aperture" }; disegnaFoglio(); } },
+      h("span", { class: "cs-ap-t", text: "Porte e finestre" }), h("span", { class: "cs-ap-v", text: testo }), h("span", { class: "cs-ap-chev", "aria-hidden": "true", text: "›" })));
+  }
+  function disegnaFoglioAperture() {
+    const ap = apertureDi(), aperte = ap.filter((a) => a.stato === "aperta").length;
+    const righe = ap.map((a) => h("div", { class: "cs-ap-riga" + (a.stato === "aperta" ? " warn" : ""), role: "group", "aria-label": nomeAp(a) + ": " + a.stato },
+      h("span", { class: "cs-ap-nome", text: nomeAp(a) }),
+      h("span", { class: "cs-ap-stato", text: a.stato === "aperta" ? "Aperta" : a.stato === "chiusa" ? "Chiusa" : "Non disponibile" }),
+      a.cambiato && a.stato !== "non disponibile" ? h("span", { class: "cs-ap-da", text: testoDa(a.cambiato) }) : null));
+    montaFoglio([intestazioneF(icona("finestra"), aperte > 0, "Porte e finestre", aperte ? plurale(aperte, "aperta", "aperte") : "Tutte chiuse"),
+      h("div", { class: "cs-ap-lista" }, ...righe), h("button", { type: "button", class: "cs-btn sec", text: "Chiudi", onclick: chiudiFoglio })], "Porte e finestre", null);
+  }
   function disegnaBarra() {
     svuota(pille); svuota(barra);
+    disegnaAperture();
     if (!dati || !haContenuto(dati)) { barra.hidden = true; return; }
     barra.hidden = false; barra.appendChild(pille); barra.appendChild(piu);
     for (const x of riepilogoCasa()) pille.appendChild(h("span", { class: "cs-pill" + (x.on ? " on" : "") + (x.warn ? " warn" : ""), text: x.t }));
@@ -387,13 +424,16 @@ export function disegnaCasa(h, contenitore, call, opz) {
     const p = d.principale, e = p, stato = statoD(d);
     const sola = !!p && soloLettura(p) && !haDettagli(d) || (!p && !haDettagli(d));
     const on = attivoD(d), occ = !!(p && occupati.has(p.id));
-    const cls = "cs-tess" + (on ? " on" : "") + (sola ? " lettura" : "") + (occ ? " occ" : "");
+    const cls = "cs-tess" + (on ? " on" : "") + (avvisoD(d) ? " avviso" : "") + (sola ? " lettura" : "") + (occ ? " occ" : "");
     const apertaF = apertoDi(d).length > 0;
     const pos = p ? posizione(p) : null;
     const fill = p && tipoDi(p) === "tapparella" && !sola ? h("span", { class: "cs-fill", "aria-hidden": "true", style: "height:" + Math.max(0, Math.min(100, pos !== null ? pos : (on ? 100 : 0))) + "%" }) : null;
-    const dot = apertaF ? h("span", { class: "cs-dot", role: "img", "aria-label": "Finestra aperta" }) : null;
+    const avv = avvisoD(d), finAp = d.apertura && d.apertura.stato === "aperta";
+    const dot = apertaF || avv || finAp ? h("span", { class: "cs-dot", role: "img", "aria-label": "Finestra aperta" }) : null;
     const ico = h("span", { class: "cs-t-ico" }, icona(iconaDi(d)));
-    const testi = h("span", { class: "cs-t-testi" }, h("span", { class: "cs-nome", text: d.nome }), h("span", { class: "cs-stato", text: stato }));
+    const tapp = p && tipoDi(p) === "tapparella" && d.apertura;
+    const testi = h("span", { class: "cs-t-testi" }, h("span", { class: "cs-nome", text: d.nome }), h("span", { class: "cs-stato" + (avv ? " avv" : ""), text: stato }),
+      tapp ? h("span", { class: "cs-finestra" + (finAp ? " avv" : ""), text: finAp ? "Finestra aperta" : "Finestra chiusa" }) : null);
     const nomeTipo = p ? NOMI_TIPO[tipoDi(p)] : "Dispositivo";
     if (sola) return h("div", { class: cls, role: "group", "aria-label": nomeTipo + " " + d.nome + ", " + stato }, h("span", { class: "cs-t-main" }, ico, testi));
     const cmd = p && !soloLettura(p) ? comandoTocco(p) : null, det = haDettagli(d);
@@ -402,7 +442,7 @@ export function disegnaCasa(h, contenitore, call, opz) {
       if (x && cmd && !occupati.has(x.id)) { if (x.sensibile) apriConferma(x.id, comandoTocco(x)); else esegui(x.id, comandoTocco(x)); return; }
       if (det) apriDettagli(d.id);
     };
-    const etichetta = e && cmd ? descrizione(e, d.nome) : nomeTipo + " " + d.nome + ", " + stato + ". Tocca per aprire.";
+    const etichetta = (e && cmd ? descrizione(e, d.nome) : nomeTipo + " " + d.nome + ", " + stato + ". Tocca per aprire.") + (tapp ? " " + (finAp ? "Finestra aperta." : "Finestra chiusa.") : "");
     const main = h("button", { type: "button", class: "cs-t-main", "aria-label": etichetta, "aria-pressed": cmd ? (on ? "true" : "false") : null }, ico, testi);
     let tm = null, lungo = false;
     const ferma = () => { if (tm) { clearTimeout(tm); tm = null; } };
@@ -422,7 +462,7 @@ export function disegnaCasa(h, contenitore, call, opz) {
     return h("div", { class: "cs-tess cs-grp" + (on ? " on" : "") }, main, h("span", { class: "cs-t-piu cs-t-chev", "aria-hidden": "true", text: "›" }));
   }
 
-  function render() {
+  function render(senzaFoglio) {
     svuota(corpo);
     const stanze = stanzeDati().filter((s) => (dispDi(s).length || (s.libere || []).length) && (filtro === null || s.nome === filtro));
     for (const s of stanze) {
@@ -439,7 +479,7 @@ export function disegnaCasa(h, contenitore, call, opz) {
         h("div", { class: "cs-sez-testa" }, h("h2", { class: "cs-stanza", text: "Sistema" })),
         h("div", { class: "cs-griglia" }, ...gr.map(tesseraGruppo))));
     }
-    disegnaBarra(); disegnaFoglio();
+    disegnaBarra(); if (!senzaFoglio) disegnaFoglio();
   }
 
   function vuoto() {
@@ -504,6 +544,7 @@ export function disegnaCasa(h, contenitore, call, opz) {
       mostraErrore("Non riuscito: " + e.nome + (err && err.message ? " — " + err.message : "."));
     }
     occupati.delete(id); render();
+    if (vivo) setTimeout(aggiorna, 1200);                // il dispositivo ci mette un attimo: poi rileggo lo stato vero
   }
 
   /* ---- Fogli dal basso ---- */
@@ -590,6 +631,7 @@ export function disegnaCasa(h, contenitore, call, opz) {
     if (foglio.tipo === "massa") { disegnaFoglioMassa(); return; }
     if (foglio.tipo === "menu") { disegnaFoglioMenu(); return; }
     if (foglio.tipo === "misure") { disegnaFoglioMisure(); return; }
+    if (foglio.tipo === "aperture") { disegnaFoglioAperture(); return; }
     if (foglio.tipo === "vista") { disegnaFoglioVista(); return; }
     if (foglio.tipo === "gruppo") { disegnaFoglioGruppo(); return; }
     if (foglio.tipo === "conferma") {
@@ -706,7 +748,44 @@ export function disegnaCasa(h, contenitore, call, opz) {
       return;
     }
     if (dati.vuota || !haContenuto(dati)) { vuoto(); return; }
-    costruisciNav(); render();
+    costruisciNav(); render(); stampaOrario();
+  }
+  /* ---- Aggiornamento live: ogni ~10 s (pausa in background), sul posto, senza toccare fogli aperti / cursori in uso ---- */
+  let inVolo = false, ultimoTocco = 0, timer = null, fermo = false;
+  const adesso = () => { const t = new Date(), z = (n) => (n < 10 ? "0" : "") + n; return z(t.getHours()) + ":" + z(t.getMinutes()); };
+  const segnaTocco = () => { ultimoTocco = Date.now(); };
+  ["pointerdown", "touchstart", "input", "keydown"].forEach((n) => radice.addEventListener(n, segnaTocco));
+  const nascosto = () => typeof document !== "undefined" && (document.hidden === true || document.visibilityState === "hidden");
+  function stampaOrario() { aggiornato.hidden = false; aggiornato.textContent = "Aggiornato alle " + adesso(); }
+  const firmaF = () => { if (!foglio) return ""; if (foglio.tipo === "dettagli") return JSON.stringify(trovaD(foglio.id)); if (foglio.tipo === "gruppo") return JSON.stringify((gruppiDati().find((g) => g.id === foglio.id) || {}).dispositivi || null); if (foglio.tipo === "aperture") return JSON.stringify(dati.aperture || null); return "-"; };
+  async function aggiorna() {
+    if (fermo || inVolo || !dati || !haContenuto(dati) || occupati.size || nascosto()) return;
+    inVolo = true;
+    try {
+      const r = await call("casa_home");
+      if (fermo || occupati.size || !r || typeof r !== "object" || r.vuota || !Array.isArray(r.stanze)) return;
+      NOTTE = vero(r.notte);
+      const nuovo = normalizza(r);
+      stampaOrario(); mostraErrore("");
+      if (JSON.stringify(nuovo) === JSON.stringify(dati)) return;       // niente è cambiato: non ridisegno nulla
+      if (opz.salvaCopia) { try { opz.salvaCopia(nuovo); } catch (e) { /* ignora */ } }
+      const prima = firmaF(), nomiPrima = stanzeDati().map((s) => s.nome).join("|") + "#" + gruppiDati().length;
+      dati = nuovo;
+      if (stanzeDati().map((s) => s.nome).join("|") + "#" + gruppiDati().length !== nomiPrima) costruisciNav();
+      const perde = foglio && Date.now() - ultimoTocco < 6000;          // sto usando il foglio (cursore, interruttori): non lo ridisegno
+      const sheet = livello.lastChild, scroll = sheet && sheet.scrollTop;
+      if (foglio && !perde && firmaF() !== prima && ["dettagli", "gruppo", "aperture"].includes(foglio.tipo)) { render(); if (sheet && livello.lastChild) livello.lastChild.scrollTop = scroll; }
+      else render(true);
+    } catch (e) { /* un giro perso: riprovo al prossimo */ }
+    finally { inVolo = false; }
+  }
+  const intervallo = opz.intervallo !== undefined ? opz.intervallo : (typeof window !== "undefined" ? 10000 : 0);
+  const vivo = intervallo > 0;
+  function ferma() { fermo = true; if (timer) { clearInterval(timer); timer = null; } }
+  if (vivo) {
+    timer = setInterval(() => { if (radice.isConnected === false) { ferma(); return; } aggiorna(); }, intervallo);
+    if (timer && timer.unref) timer.unref();
+    if (typeof document !== "undefined" && document.addEventListener) document.addEventListener("visibilitychange", () => { if (!nascosto() && !fermo) aggiorna(); });
   }
   /* ultimo stato noto (da una copia locale recente): si vede subito, poi ricarica() porta quello fresco */
   if (opz.copia && typeof opz.copia === "object" && Array.isArray(opz.copia.stanze) && haContenuto(opz.copia)) {
@@ -714,11 +793,19 @@ export function disegnaCasa(h, contenitore, call, opz) {
   }
   ricarica();
   caricaGuarda();
-  return { ricarica, chiudiFoglio };
+  return { ricarica, chiudiFoglio, aggiorna, ferma };
 }
 
 /* ---- Stili ---------------------------------------------------------------------------------- */
 export const CSS_CASA = `
+.cs-ap-box{margin:0 0 10px}.cs-ap{display:flex;align-items:center;gap:8px;width:100%;border:0;border-radius:12px;padding:9px 12px;font:inherit;font-size:14px;text-align:left;cursor:pointer;background:var(--card);color:var(--text)}
+.cs-ap.ok .cs-ap-v{color:var(--tint-fg)}.cs-ap.warn{background:var(--warn-bg);color:var(--warn-fg)}.cs-ap.warn .cs-ap-v{color:var(--warn-fg);font-weight:600}
+.cs-ap-t{font-weight:600}.cs-ap-v{flex:1;text-align:right}.cs-ap-chev{opacity:.5}
+.cs-ap-lista{display:flex;flex-direction:column;gap:2px;margin:6px 0 12px}.cs-ap-riga{display:flex;align-items:center;gap:8px;padding:10px 4px;border-bottom:1px solid var(--sep)}
+.cs-ap-nome{flex:1}.cs-ap-stato{font-weight:600}.cs-ap-riga.warn .cs-ap-stato{color:var(--warn-fg)}.cs-ap-da{color:var(--sub);font-size:12px;min-width:52px;text-align:right}
+.cs-agg{text-align:center;color:var(--sub);font-size:11px;margin:10px 0 4px}
+.cs-finestra{display:block;font-size:11px;color:var(--sub)}.cs-finestra.avv,.cs-stato.avv{color:var(--warn-fg);font-weight:600}.cs-stato.avv{white-space:normal;overflow:visible;text-overflow:clip}
+.cs-tess.avviso{box-shadow:inset 0 0 0 1.5px var(--warn-fg)}
 .cs-guarda{margin:8px 0 12px}.cs-guarda-c{background:var(--card);border-radius:16px;padding:12px 14px;margin:8px 0}
 .cs-guarda-t{font-weight:600}.cs-guarda-s{font-size:14px;opacity:.75;margin:4px 0 10px}.cs-guarda-b{display:flex;gap:8px}
 .cs-btn-sec{background:transparent;color:var(--accent)}
