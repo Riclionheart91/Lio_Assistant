@@ -369,6 +369,34 @@ export function disegnaCasa(h, contenitore, call, opz) {
     return h("div", { class: "cs-dato" + (aperto ? " att" : ""), role: "group", "aria-label": l + ": " + v }, h("span", { class: "cs-d-l", text: l }), h("span", { class: "cs-d-v", text: v }));
   };
 
+  /* ---- Timer di fine ciclo: «Finisce alle 21:40 · tra 35 min», conto alla rovescia locale (il backend corregge ogni refresh) ---- */
+  const oraRoma = (iso) => { try { return new Date(iso).toLocaleTimeString("it-IT", { timeZone: "Europe/Rome", hour: "2-digit", minute: "2-digit", hour12: false }); } catch (e) { return ""; } };
+  const durata = (sec) => { const m = Math.max(1, Math.ceil(sec / 60)); return m < 60 ? m + " min" : Math.floor(m / 60) + " h " + String(m % 60).padStart(2, "0"); };
+  function fineInfo(d, breve) {
+    if (!d || !d.fine_ciclo) return null;
+    const t = Date.parse(d.fine_ciclo); if (!isFinite(t)) return null;
+    const resta = Math.round((t - Date.now()) / 1000), boiler = d.fine_tipo === "riscaldamento";
+    if (resta > 30) {
+      const ora = oraRoma(d.fine_ciclo);
+      return { testo: breve ? (boiler ? "Pronta " : "Fine ") + ora + " · " + durata(resta) : (boiler ? "Acqua calda alle " : "Finisce alle ") + ora + " · tra " + durata(resta), resta, perc: typeof d.avanzamento === "number" ? d.avanzamento : null };
+    }
+    if (d.terminato_da_s !== undefined && d.terminato_da_s !== null) { const ago = Math.max(0, -resta); if (ago < 3600) return { testo: "Ciclo terminato" + (ago >= 120 ? " " + durata(ago).replace("min", "min fa") : ""), resta: 0, perc: 100, fine: true }; return null; }
+    return { testo: boiler ? "Quasi pronta" : "In conclusione", resta: 0, perc: 99 };
+  }
+  function nodoFine(d, breve) {
+    const f = fineInfo(d, breve); if (!f) return null;
+    return h("span", { class: "cs-fine" + (f.fine ? " ok" : ""), "data-fine": d.fine_ciclo, "data-breve": breve ? "1" : "0", "data-tipo": d.fine_tipo || "ciclo", text: f.testo });
+  }
+  function tickFine() {
+    if (!radice || !radice.querySelectorAll) return;
+    const els = radice.querySelectorAll("[data-fine]");
+    for (let i = 0; i < els.length; i++) {
+      const el = els[i], iso = el.getAttribute("data-fine");
+      const f = fineInfo({ fine_ciclo: iso, fine_tipo: el.getAttribute("data-tipo") }, el.getAttribute("data-breve") === "1");
+      if (f && f.testo !== el.textContent && !f.fine) el.textContent = f.testo;
+    }
+  }
+
   /* ---- Stato breve di un dispositivo e di un gruppo ---- */
   const tempTesto = (m) => { const n = num(m.stato); return n !== null && !unitaDi(m) ? fmt(n) + " °C" : testoStato(m); };
   const apertoDi = (d) => (d.misure || []).filter((m) => (tipoDi(m) === "finestra" || tipoDi(m) === "porta") && attiva(m));
@@ -485,7 +513,7 @@ export function disegnaCasa(h, contenitore, call, opz) {
     const ico = h("span", { class: "cs-t-ico" }, icona(iconaDi(d)));
     const tapp = p && tipoDi(p) === "tapparella" && d.apertura;
     const testi = h("span", { class: "cs-t-testi" }, h("span", { class: "cs-nome", text: d.nome }), h("span", { class: "cs-stato" + (avv ? " avv" : ""), text: stato }),
-      tapp ? h("span", { class: "cs-finestra" + (finAp ? " avv" : ""), text: finAp ? "Finestra aperta" : "Finestra chiusa" }) : null);
+      tapp ? h("span", { class: "cs-finestra" + (finAp ? " avv" : ""), text: finAp ? "Finestra aperta" : "Finestra chiusa" }) : null, nodoFine(d, true));
     const nomeTipo = p ? NOMI_TIPO[tipoDi(p)] : "Dispositivo";
     if (sola) return h("div", { class: cls, role: "group", "aria-label": nomeTipo + " " + d.nome + ", " + stato }, h("span", { class: "cs-t-main" }, ico, testi));
     const cmd = p && !soloLettura(p) ? comandoTocco(p) : null, det = haDettagli(d);
@@ -820,6 +848,13 @@ export function disegnaCasa(h, contenitore, call, opz) {
      «Controlli» (interruttori), «Dati» (misure). Ritorna {nodi, primo}. */
   function corpoD(d, nomeStanza) {
     const p = d.principale, nodi = []; let primo = null;
+    const fi = fineInfo(d, false);
+    if (fi) {
+      const perc = fi.perc !== null && fi.perc !== undefined ? Math.max(0, Math.min(100, fi.perc)) : null;
+      nodi.push(h("div", { class: "cs-timer", role: "group", "aria-label": fi.testo },
+        nodoFine(d, false),
+        perc !== null ? h("div", { class: "cs-barra", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": String(perc) }, h("span", { style: "width:" + perc + "%" })) : null));
+    }
     if (p && !p.sensibile) {
       const e = p, t = tipoDi(e), stato = testoStato(e), reg = regolazione(e), cmd = soloLettura(e) ? null : comandoTocco(e);
       if (t === "aspirapolvere") nodi.push(...bloccoRobot(d));
@@ -1110,6 +1145,8 @@ export function disegnaCasa(h, contenitore, call, opz) {
   if (vivo) {
     timer = setInterval(() => { if (radice.isConnected === false) { ferma(); return; } aggiorna(); }, intervallo);
     if (timer && timer.unref) timer.unref();
+    const tk = setInterval(() => { if (fermo || radice.isConnected === false) { clearInterval(tk); return; } tickFine(); }, 15000);
+    if (tk && tk.unref) tk.unref();
     if (typeof document !== "undefined" && document.addEventListener) document.addEventListener("visibilitychange", () => { if (!nascosto() && !fermo) aggiorna(); });
   }
   /* ultimo stato noto (da una copia locale recente): si vede subito, poi ricarica() porta quello fresco */
@@ -1129,6 +1166,9 @@ export const CSS_CASA = `
 .cs-ap-lista{display:flex;flex-direction:column;gap:2px;margin:6px 0 12px}.cs-ap-riga{display:flex;align-items:center;gap:8px;padding:10px 4px;border-bottom:1px solid var(--sep)}
 .cs-ap-nome{flex:1}.cs-ap-stato{font-weight:600}.cs-ap-riga.warn .cs-ap-stato{color:var(--warn-fg)}.cs-ap-da{color:var(--sub);font-size:12px;min-width:52px;text-align:right}
 .cs-agg{text-align:center;color:var(--sub);font-size:11px;margin:10px 0 4px}
+.cs-fine{display:block;font-size:11px;color:var(--tint-fg,var(--sub));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cs-fine.ok{color:var(--sub)}
+.cs-timer{margin:2px 0 10px;padding:12px 14px;border-radius:14px;background:var(--card)}.cs-timer .cs-fine{font-size:calc(15px * var(--ts,1));font-weight:600;white-space:normal}
+.cs-barra{margin-top:8px;height:6px;border-radius:3px;background:var(--sep);overflow:hidden}.cs-barra span{display:block;height:100%;border-radius:3px;background:var(--accent);transition:width .6s}
 .cs-finestra{display:block;font-size:11px;color:var(--sub)}.cs-finestra.avv,.cs-stato.avv{color:var(--warn-fg);font-weight:600}.cs-stato.avv{white-space:normal;overflow:visible;text-overflow:clip}
 .cs-tess.avviso{box-shadow:inset 0 0 0 1.5px var(--warn-fg)}
 .cs-guarda{margin:8px 0 12px}.cs-guarda-c{background:var(--card);border-radius:16px;padding:12px 14px;margin:8px 0}

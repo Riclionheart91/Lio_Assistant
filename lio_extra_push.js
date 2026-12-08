@@ -147,6 +147,7 @@ export async function montaPush(contenitore, call, W = globalThis) {
   let stato = null;      // ultimo push_stato
   let locale = null;     // iscrizione di questo dispositivo
   let voce = null;       // ultimo voce_casa_prefs (avvisi a voce sugli altoparlanti)
+  let altop = null;      // ultimo voce_casa_altoparlanti (Google Cast e Sonos trovati in casa)
 
   async function leggi() {
     let endpoint = "";
@@ -156,6 +157,7 @@ export async function montaPush(contenitore, call, W = globalThis) {
     }
     try { stato = (await call("push_stato", { endpoint })) || {}; } catch (e) { stato = null; }
     try { voce = (await call("voce_casa_prefs", {})) || null; } catch (e) { voce = null; }   // motore vecchio: la sezione non compare
+    try { altop = voce ? ((await call("voce_casa_altoparlanti", {})) || null) : null; } catch (e) { altop = null; }   // motore vecchio: niente scelta altoparlanti
     // il motore non conosce piu' questo dispositivo (database ripristinato): lo ri-iscrivo in silenzio
     if (locale && stato && stato.pronto && !stato.questo) {
       try {
@@ -295,19 +297,57 @@ export async function montaPush(contenitore, call, W = globalThis) {
     };
     lista.appendChild(riga(doc, "Voce: dalle", "", campoV("da", "Silenzio voce dalle")).riga);
     lista.appendChild(riga(doc, "Voce: alle", "", campoV("a", "Silenzio voce fino alle")).riga);
+    const prova = async (rp, btn, altoparlante) => {
+      btn.disabled = true; rp.sotto.textContent = "Invio…";
+      try { const r = await call("voce_casa_prova", Object.assign({ conferma: true }, altoparlante ? { altoparlante } : {})); rp.sotto.textContent = (r && r.testo) || "Prova inviata."; }
+      catch (e) { rp.sotto.textContent = e.message || "Non riuscito."; }
+      btn.disabled = false;
+    };
     const pr = el(doc, "button", "btn", "Prova voce");
     const rp = riga(doc, "Prova", "Fa parlare gli altoparlanti ora (serve essere in casa).", pr);
-    pr.addEventListener("click", async () => {
-      pr.disabled = true; rp.sotto.textContent = "Invio…";
-      try { const r = await call("voce_casa_prova", { conferma: true }); rp.sotto.textContent = (r && r.testo) || "Prova inviata."; }
-      catch (e) { rp.sotto.textContent = e.message || "Non riuscito."; }
-      pr.disabled = false;
-    });
+    pr.addEventListener("click", () => prova(rp, pr, null));
     lista.appendChild(rp.riga);
+    // altoparlanti trovati in casa (Google Cast e Sonos): automatico, oppure scegli quali usare e a che volume
+    if (altop && Array.isArray(altop.altoparlanti) && altop.altoparlanti.length) {
+      const ap = vp.altoparlanti || { auto: true, usa: [], volume: null };
+      const salvaA = async (patch) => { const r = await salvaV({ altoparlanti: patch }); if (voce.prefs.altoparlanti) Object.assign(ap, voce.prefs.altoparlanti); return r; };
+      const righeAp = el(doc, "div", "list");
+      const disegnaAp = () => {
+        righeAp.textContent = "";
+        for (const a of altop.altoparlanti) {
+          const usato = ap.auto ? false : ap.usa.includes(a.id);
+          const sw = interruttore(doc, "Usa " + a.nome, usato, async (v) => {
+            const usa = ap.usa.filter((x) => x !== a.id); if (v) usa.push(a.id);
+            await salvaA({ auto: usa.length === 0, usa }); disegnaAp();
+          });
+          if (ap.auto) sw.disabled = true;
+          const sotto = (a.famiglia === "sonos" ? "Sonos" : "Google") + (a.disponibile ? "" : " · non raggiungibile") + (a.nota ? " · " + a.nota : "");
+          const rr = riga(doc, a.nome, sotto, sw);
+          const bp = el(doc, "button", "btn", "Prova"); bp.disabled = !a.disponibile;
+          bp.addEventListener("click", () => prova(rr, bp, a.id));
+          rr.riga.appendChild(bp);
+          righeAp.appendChild(rr.riga);
+        }
+      };
+      lista.appendChild(riga(doc, "Altoparlanti: automatico", altop.nota || "Scelgo io gli altoparlanti.", interruttore(doc, "Altoparlanti automatici", ap.auto, async (v) => {
+        await salvaA(v ? { auto: true } : { auto: false, usa: ap.usa.length ? ap.usa : altop.altoparlanti.filter((x) => x.famiglia === "cast" && x.disponibile).map((x) => x.id) });
+        disegnaAp();
+      })).riga);
+      disegnaAp();
+      lista.appendChild(righeAp);
+      const vol = el(doc, "input", "search"); vol.type = "number"; vol.min = String(altop.volume_min || 5); vol.max = String(altop.volume_max || 80); vol.step = "5";
+      vol.placeholder = "auto"; vol.value = ap.volume ? String(ap.volume) : ""; vol.setAttribute("aria-label", "Volume degli avvisi a voce");
+      vol.style.width = "90px"; vol.style.minHeight = "40px";
+      vol.addEventListener("change", async () => {
+        const n = vol.value === "" ? null : Number(vol.value);
+        try { await salvaA({ volume: n }); } catch (e) { vol.value = ap.volume ? String(ap.volume) : ""; }
+      });
+      lista.appendChild(riga(doc, "Volume della voce (%)", "Vuoto = automatico. Di notte resta basso comunque.", vol).riga);
+    }
     const sec = el(doc, "section", "sec");
     sec.appendChild(el(doc, "div", "xs-gl lio-tit", "Avvisi a voce"));
     sec.appendChild(lista);
-    sec.appendChild(el(doc, "div", "imp-foot", "Volume, TV accesa e altoparlanti li decide Home Assistant. A voce dico solo frasi brevi: mai importi, IBAN o testo delle mail. Al massimo " + (voce.tetto || 5) + " avvisi a voce al giorno."));
+    sec.appendChild(el(doc, "div", "imp-foot", "Con la TV accesa parlano solo gli altoparlanti di camera e bagno. A voce dico solo frasi brevi: mai importi, IBAN o testo delle mail. Al massimo " + (voce.tetto || 5) + " avvisi a voce al giorno."));
     radice.appendChild(sec);
   }
 
