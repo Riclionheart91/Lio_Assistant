@@ -92,6 +92,7 @@ const ICONS = {
   privacy: ["M5 11h14v10H5z", "M8 11V7a4 4 0 018 0v4"],
   impara: ["M12 2a7 7 0 00-4 12.7V17h8v-2.3A7 7 0 0012 2z", "M9 21h6"],
   casa: ["M3 11l9-8 9 8", "M5 10v10h14V10", "M10 20v-6h4v6"],
+  persona: ["M12 12a4 4 0 100-8 4 4 0 000 8z", "M4 21a8 8 0 0116 0"],
   nuvola: ["M18 10a6 6 0 00-11.7-1.5A4.5 4.5 0 007 18h11a4 4 0 000-8z"],
   lista: ["M8 6h13", "M8 12h13", "M8 18h13", "M3 6h.01", "M3 12h.01", "M3 18h.01"],
   cartella: ["M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"],
@@ -1156,8 +1157,14 @@ class AssistentePanel extends HTMLElement {
 
   _drawTabs() {
     clear(this._tabbar);
-    const voci = [["oggi", "Oggi"], ["posta", "Posta"], ["wallet", "Soldi"], ["casa", "Casa"]];
+    const voci = this._vociTab || [["oggi", "Oggi"], ["posta", "Posta"], ["wallet", "Soldi"], ["casa", "Casa"]];   // _vociTab: solo la persona con codice (partner)
+    this._tabbar.style.gridTemplateColumns = "repeat(" + voci.length + ",minmax(0,1fr))";
     for (const [id, nome] of voci) {
+      if (id === "impostazioni") {
+        this._tabbar.appendChild(h("button", { class: "tab", "aria-label": nome, "aria-current": this._showSettings ? "page" : null,
+          onclick: () => { this._showRegistro = false; this._detailId = null; this._showSettings = true; this._impSez = null; this._go(this._tab); } }, icon("impostazioni"), nome));
+        continue;
+      }
       const attivo = !this._showSettings && !this._detailId && this._tab === id;
       const n = id === "oggi" ? Number(this._nProposte || 0) : 0;
       const aria = n ? nome + ", " + n + (n === 1 ? " proposta aperta" : " proposte aperte") : nome;
@@ -1170,6 +1177,7 @@ class AssistentePanel extends HTMLElement {
 
   _go(tab) {
     if (tab === "chat") { this._apriChiedi(); return; }
+    if (this._soloTab) tab = this._soloTab;   // persona con codice: una sola schermata (Casa)
     const morbido = !!(this._morbido && tab === this._tab);
     const scroll0 = morbido ? this._content.scrollTop : 0;
     this._tab = tab;
@@ -1249,7 +1257,7 @@ class AssistentePanel extends HTMLElement {
   _head(eyebrow, titolo, conImpostazioni, extra) {
     const imp = conImpostazioni ? h("button", { class: "icon-btn", "aria-label": "Impostazioni", onclick: () => this._apriImpostazioni() }, icon("impostazioni", 22)) : null;
     // unico ingresso della chat: da li' si scrive, si parla (microfono) e con "+" si fotografa un documento o si appunta
-    const chat = conImpostazioni ? h("button", { class: "icon-btn", "aria-label": "Chiedi a Lio: scrivi o parla", onclick: () => this._apriChiedi() }, icon("chat", 22)) : null;
+    const chat = conImpostazioni && !this._senzaChat ? h("button", { class: "icon-btn", "aria-label": "Chiedi a Lio: scrivi o parla", onclick: () => this._apriChiedi() }, icon("chat", 22)) : null;
     // intestazione standard: titolo a sinistra, al massimo due azioni a destra (schermate principali: chat e impostazioni; sottoschermate: una sola azione di testo)
     const bottoni = [extra, chat, imp].filter(Boolean);
     return h("header", { class: "head" },
@@ -4340,7 +4348,75 @@ class AssistentePanel extends HTMLElement {
 
   _impVai(sez) { this._impSez = sez; this._go(this._tab); }
 
+  /* Impostazioni della persona con codice (partner): solo «Come ti avviso», le automazioni in sola lettura e «Esci». */
+  _viewImpostazioniPartner() {
+    const box = h("div", { class: "page" });
+    this._content.appendChild(box);
+    box.appendChild(h("header", { class: "head" }, h("div", { class: "t" }, h("h1", { class: "big-t", text: "Impostazioni" }))));
+    const corpo = h("div", { class: "page", style: "padding:0" });
+    box.appendChild(corpo);
+    const P = import("./lio_extra_push.js" + SFX).catch(() => null);
+    this._carica(corpo, () => this.call("persona_me"), (me, b) => {
+      b.appendChild(h("div", { class: "imp-foot", text: "Sei dentro come " + (me.nome || "") + "." }));
+      const att = new Set(me.attive || []);
+      const lista = h("div", { class: "list" });
+      for (const c of me.categorie || []) {
+        const sw = h("button", { class: "sw", role: "switch", "aria-checked": att.has(c.id) ? "true" : "false", "aria-label": c.nome });
+        sw.addEventListener("click", async () => {
+          const nuovo = sw.getAttribute("aria-checked") !== "true";
+          sw.disabled = true;
+          try {
+            if (nuovo) att.add(c.id); else att.delete(c.id);
+            const r = await this.call("persona_prefs_set", { attive: Array.from(att) });
+            sw.setAttribute("aria-checked", nuovo ? "true" : "false");
+            void r;
+          } catch (e) { if (nuovo) att.delete(c.id); else att.add(c.id); this._toast(e.message); }
+          sw.disabled = false;
+        });
+        lista.appendChild(h("div", { class: "sw-row" }, h("div", { class: "m" }, h("div", { class: "tt", text: c.nome })), sw));
+      }
+      b.appendChild(h("section", { class: "sec" }, h("div", { class: "eyebrow", text: "Come ti avviso" }), lista,
+        h("div", { class: "imp-foot", text: me.categorie && me.categorie.length ? "Scegli di cosa ti avviso su questo telefono." : "Riccardo non ha attivato nessun avviso per te." })));
+      const stato = h("div", { class: "imp-foot", text: (me.dispositivi ? "Notifiche attive su " + me.dispositivi + (me.dispositivi === 1 ? " telefono." : " telefoni.") : "Notifiche non ancora attive su questo telefono.") });
+      const attiva = h("button", { class: "btn primary", onclick: async () => {
+        attiva.disabled = true;
+        try {
+          const m = await P;
+          if (!m || !m.attivaPush) throw new Error("Non riesco ad attivare le notifiche adesso.");
+          const call = (c, a) => (c === "push_stato"
+            ? Promise.resolve({ pronto: me.push_pronto, chiave: me.chiave_push, motivo: "Le notifiche non sono pronte: dillo a Riccardo." })
+            : c === "push_iscrivi" ? this.call("push_registra", { sub: a.sub, ua: a.ua, app: a.app }) : this.call(c, a));
+          await m.attivaPush(call);
+          stato.textContent = "Notifiche attive su questo telefono.";
+          this._toast("Notifiche attivate.");
+        } catch (e) { this._toast(e.message || "Non riesco ad attivare le notifiche."); }
+        attiva.disabled = false;
+      } }, "Attiva le notifiche su questo telefono");
+      b.appendChild(h("div", { class: "btn-row" }, attiva));
+      b.appendChild(stato);
+      // automazioni della casa: si vedono, non si cambiano (il server rifiuta comunque ogni modifica)
+      const listaAuto = h("div", { class: "list" });
+      const secAuto = h("section", { class: "sec", style: "display:none" }, h("div", { class: "eyebrow", text: "Automazioni" }), listaAuto,
+        h("div", { class: "imp-foot", text: "Le vedi tutte. Solo Riccardo può cambiarle." }));
+      b.appendChild(secAuto);
+      if (EXTRA && EXTRA.caricaAutomazioni) EXTRA.caricaAutomazioni().then((M) => {
+        const fn = M && M.apriAutomazioni;
+        if (typeof fn !== "function") return;
+        if (M.CSS && !this._cssAuto) { this._cssAuto = true; const st = document.createElement("style"); st.textContent = M.CSS; this.shadowRoot.appendChild(st); }
+        listaAuto.appendChild(this._impRiga("casa", "#A87B0B", "Automazioni della casa", "", () => { Promise.resolve(fn(this, h)).catch(() => this._toast("Non riesco ad aprire le automazioni adesso.")); }));
+        secAuto.style.display = "";
+      }, () => {});
+      b.appendChild(h("section", { class: "sec" }, h("div", { class: "list" },
+        h("div", { class: "sw-row" }, h("div", { class: "m" }, h("div", { class: "tt", text: "Altre impostazioni" }), h("div", { class: "ss", text: "Solo Riccardo può cambiarle." }))))));
+      b.appendChild(h("div", { class: "btn-row" }, h("button", { class: "btn danger", onclick: async () => {
+        const si = await this._conferma({ titolo: "Uscire da Lio?", conferma: "Esci", testo: "Per rientrare ti serve di nuovo il codice." });
+        if (si && this._esci) this._esci();
+      } }, "Esci")));
+    });
+  }
+
   _viewImpostazioni() {
+    if (this._soloTab) return this._viewImpostazioniPartner();
     const box = h("div", { class: "page" });
     this._content.appendChild(box);
     const sez = this._impSez || null;
@@ -4927,6 +5003,19 @@ class AssistentePanel extends HTMLElement {
         if (M.CSS && !this._cssAuto) { this._cssAuto = true; const st = document.createElement("style"); st.textContent = M.CSS; this.shadowRoot.appendChild(st); }
         listaAuto.appendChild(this._impRiga("casa", "#A87B0B", "Automazioni della casa", "", () => { Promise.resolve(fn(this, h)).catch(() => this._toast("Non riesco ad aprire le automazioni adesso.")); }));
         secAuto.style.display = "";
+      }, () => {});
+      // Persone con un codice personale (la partner): solo da qui, solo per chi e' dentro con Home Assistant
+      const listaPers = h("div", { class: "list" });
+      const secPers = h("section", { class: "sec", style: "display:none" }, h("div", { class: "eyebrow", text: "Persone" }), listaPers);
+      b.appendChild(secPers);
+      if (EXTRA && EXTRA.caricaPersone) EXTRA.caricaPersone().then((M) => {
+        const fn = M && M.apriPersone;
+        if (typeof fn !== "function") return;
+        if (M.CSS && !this._cssPers) { this._cssPers = true; const st = document.createElement("style"); st.textContent = M.CSS; this.shadowRoot.appendChild(st); }
+        const r = this._impRiga("persona", "#5E5CE6", "Persone con accesso a Lio", "", () => { Promise.resolve(fn(this, h)).catch(() => this._toast("Non riesco ad aprire le persone adesso.")); });
+        listaPers.appendChild(r);
+        secPers.style.display = "";
+        this.call("persone_elenco").then((d) => { const n = ((d && d.persone) || []).filter((x) => !x.revocata).length; if (n) r._v.textContent = String(n); }, () => { secPers.style.display = "none"; });
       }, () => {});
       // 1) Lio: cosa fa, cosa ricorda, come ti avvisa
       const rLio = this._impRiga("lampo", "var(--accent)", "Centro di Lio", "", () => this._apriCentro());

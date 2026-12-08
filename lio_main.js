@@ -45,6 +45,7 @@ const creaAutenticazione = (origine) => creaAuth({ origine, pagina, storage: loc
 
 function mostraLogin(msg, origine) {
   err.textContent = msg || "";
+  aggiungiIngressoCodice();
   if (campoUrl) { campoUrl.style.display = daHA ? "none" : "block"; if (origine && !campoUrl.value) campoUrl.value = origine; }
   login.style.display = "flex";
 }
@@ -95,7 +96,58 @@ function registraServiceWorker() {
   if (document.readyState === "complete") setTimeout(vai, 1500); else window.addEventListener("load", () => setTimeout(vai, 1500), { once: true });
 }
 
+/* ---- persona con codice personale (partner): niente Home Assistant ---- */
+const PART = await import("./lio_partner.js" + v);
+const memoriaPart = PART.creaMemoria(localStorage);
+function aggiungiIngressoCodice() {
+  if (document.getElementById("entra-codice")) return;
+  const box = login.firstElementChild;
+  const btn = document.createElement("button");
+  btn.id = "entra-codice"; btn.type = "button"; btn.textContent = "Ho un codice personale";
+  btn.style.cssText = "background:transparent;border:1px solid rgba(127,127,127,.4);color:inherit";
+  const form = document.createElement("div");
+  form.style.cssText = "display:none;flex-direction:column;gap:12px";
+  const stile = "min-height:48px;box-sizing:border-box;width:100%;padding:0 14px;border-radius:12px;border:1px solid rgba(127,127,127,.4);background:transparent;color:inherit;font-size:16px";
+  const ind = document.createElement("input");
+  ind.type = "url"; ind.placeholder = "Indirizzo di Lio (https://…)"; ind.setAttribute("aria-label", "Indirizzo di Lio");
+  ind.autocapitalize = "none"; ind.autocorrect = "off"; ind.spellcheck = false; ind.style.cssText = stile;
+  const cod = document.createElement("input");
+  cod.type = "text"; cod.placeholder = "XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"; cod.setAttribute("aria-label", "Codice personale");
+  cod.autocapitalize = "characters"; cod.autocorrect = "off"; cod.spellcheck = false; cod.autocomplete = "off"; cod.style.cssText = stile + ";letter-spacing:1px";
+  const vai = document.createElement("button");
+  vai.type = "button"; vai.textContent = "Entra con il codice";
+  vai.style.cssText = "min-height:48px;border:none;border-radius:12px;font-size:16px;font-weight:600;background:#0F6E64;color:#fff";
+  form.append(ind, cod, vai);
+  btn.addEventListener("click", () => { form.style.display = "flex"; btn.style.display = "none"; ind.focus(); });
+  vai.addEventListener("click", async () => {
+    const url = PART.normalizzaIndirizzo(ind.value), codice = PART.normalizzaCodice(cod.value);
+    if (!url) { err.textContent = "Scrivi l'indirizzo di Lio, quello che ti ha dato Riccardo."; return; }
+    if (!PART.codiceValido(codice)) { err.textContent = "Il codice ha 24 lettere e numeri: controlla di averlo scritto tutto."; return; }
+    vai.disabled = true; err.textContent = "Controllo…";
+    const r = await PART.provaAccesso({ url, codice, fetchFn: (u, o) => fetch(u, o) });
+    vai.disabled = false;
+    if (!r.ok) { err.textContent = r.errore; return; }
+    memoriaPart.salva(url, codice);
+    location.reload();
+  });
+  box.insertBefore(btn, document.getElementById("entra").nextSibling);
+  box.insertBefore(form, btn.nextSibling);
+}
+async function partiPartner(dati) {
+  const hass = PART.creaHassPartner({ url: dati.url, codice: dati.codice, fetchFn: (u, o) => fetch(u, o), perso: () => { /* il codice resta: il messaggio dice di chiederne uno nuovo */ } });
+  await import("./panel_main.js" + (await suffissoCodice()));
+  const el = document.createElement("assistente-panel");
+  document.body.appendChild(el);
+  el.narrow = window.innerWidth < 870;
+  window.addEventListener("resize", () => { el.narrow = window.innerWidth < 870; });
+  PART.applicaRuoloPartner(el, () => { memoriaPart.esci(); location.reload(); });
+  el.hass = hass;
+  registraServiceWorker();
+}
+
 async function parti() {
+  const dati = memoriaPart.leggi();
+  if (dati) { await partiPartner(dati); return; }
   const origine = origineSalvata();
   if (!origine) { mostraLogin("", ""); return; }
   const auth = creaAutenticazione(origine);
