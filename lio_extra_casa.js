@@ -57,6 +57,7 @@ export function tipoDi(e) {
   if (d === "switch" || d === "input_boolean") return "presa";
   if (d === "cover") return /garage|gate|cancello/.test(c) ? "garage" : "tapparella";
   if (d === "climate") return "clima";
+  if (d === "water_heater") return "acqua";
   if (d === "media_player") return "media";
   if (d === "fan") return "ventilatore";
   if (d === "lock") return "serratura";
@@ -123,7 +124,8 @@ export function regolazione(e) {
   if (t === "tapparella") return { etichetta: "Posizione", min: 0, max: 100, passo: 1, valore: posizione(e) !== null ? posizione(e) : (attiva(e) ? 100 : 0), testo: pc };
   if (t === "ventilatore") return { etichetta: "Velocità", min: 0, max: 100, passo: 1, valore: velocita(e) !== null ? velocita(e) : (attiva(e) ? 100 : 0), testo: pc };
   if (t === "media") return { etichetta: "Volume", min: 0, max: 100, passo: 1, valore: volume(e) !== null ? volume(e) : 0, testo: pc };
-  if (t === "clima") return { etichetta: "Temperatura impostata", min: 10, max: 30, passo: 0.5, valore: tempImposta(e) !== null ? tempImposta(e) : 20, testo: (v) => fmt(v) + " °C" };
+  if (t === "clima") { const a = att(e), mn = primo(a, "min_temp"), mx = primo(a, "max_temp"), ps = primo(a, "target_temp_step"); return { etichetta: "Temperatura impostata", min: mn !== null ? mn : 10, max: mx !== null ? mx : 30, passo: ps || 0.5, valore: tempImposta(e) !== null ? tempImposta(e) : 20, testo: (v) => fmt(v) + " °C" }; }
+  if (t === "acqua") { const a = att(e), mn = primo(a, "min_temp"), mx = primo(a, "max_temp"); return { etichetta: "Temperatura impostata", min: mn !== null ? mn : 35, max: mx !== null ? mx : 80, passo: 1, valore: tempImposta(e) !== null ? tempImposta(e) : 50, testo: (v) => fmt(v) + " °C" }; }
   return null;
 }
 
@@ -137,6 +139,7 @@ export function comandoTocco(e) {
 }
 
 /* Effetto atteso (aggiornamento ottimistico). */
+const CHIAVE_SCELTA = { fan: "fan_mode", swing: "swing_mode", swingh: "swing_horizontal_mode", preset: "preset_mode", modo: "operation_mode" };
 function effetto(e, cmd, valore) {
   const t = tipoDi(e), a = {};
   let stato = e.stato;
@@ -144,13 +147,16 @@ function effetto(e, cmd, valore) {
   else if (cmd === "spegni") stato = t === "allarme" ? "disarmed" : "off";
   else if (cmd === "apri") { stato = t === "serratura" ? "unlocked" : "open"; if (t === "tapparella") a.posizione = 100; }
   else if (cmd === "chiudi") { stato = t === "serratura" ? "locked" : "closed"; if (t === "tapparella") a.posizione = 0; }
-  else if (cmd === "imposta" && num(valore) !== null) {
+  else if (cmd === "imposta" && typeof valore === "string" && /^(hvac|fan|swing|swingh|preset|modo):/.test(valore)) {
+    const k = valore.split(":")[0], v = valore.slice(k.length + 1);
+    if (k === "hvac") stato = v; else a[CHIAVE_SCELTA[k]] = v;
+  } else if (cmd === "imposta" && num(valore) !== null) {
     const v = num(valore);
     if (t === "luce") { a.luminosita = v; stato = v > 0 ? "on" : "off"; }
     else if (t === "tapparella") { a.posizione = v; stato = v > SOGLIA_CHIUSA ? "open" : "closed"; }
     else if (t === "ventilatore") { a.percentuale = v; stato = v > 0 ? "on" : "off"; }
     else if (t === "media") a.volume = v;
-    else if (t === "clima") a.imposta = v;
+    else if (t === "clima" || t === "acqua") { a.imposta = v; a.temperature = v; }
   }
   return { stato, attrs: a };
 }
@@ -286,7 +292,8 @@ export function disegnaCasa(h, contenitore, call, opz) {
   const ETICHETTA_DATO = { finestra: "Finestra", porta: "Porta", batteria: "Batteria", temperatura: "Temperatura", umidita: "Umidità", consumo: "Consumo" };
   const etichettaDato = (e, stanza, sulDispositivo) => {
     const g = genereDato(e);
-    if (g === "temperatura" || g === "umidita") return ETICHETTA_DATO[g];
+    if (g === "temperatura") { const b = ((e.id || "") + " " + (e.nome || "")).toLowerCase(); return /esterna|outside|outdoor|exterior/.test(b) ? "Temperatura esterna" : /stanza|room|inside|interna|indoor/.test(b) ? "Temperatura stanza" : "Temperatura"; }
+    if (g === "umidita") return ETICHETTA_DATO[g];
     if (g === "finestra" || g === "porta") return parole(e.nome).filter((w) => !parole(stanza).includes(w)).length ? e.nome : ETICHETTA_DATO[g];
     return sulDispositivo && ETICHETTA_DATO[g] ? ETICHETTA_DATO[g] : e.nome;
   };
@@ -657,6 +664,46 @@ export function disegnaCasa(h, contenitore, call, opz) {
     return h("label", { class: "cs-ctl-riga" + (occupati.has(e.id) ? " occ" : "") }, h("span", { class: "cs-ctl-l", text: d ? etichettaCtl(e, d) : e.nome }), inp);
   }
 
+  /* ---- Scelte (modalita', ventola, oscillazione, preset): chip da 44px, la corrente evidenziata ---- */
+  const TRAD_SCELTA = { off: "Spento", auto: "Auto", cool: "Freddo", heat: "Caldo", dry: "Deumidifica", fan_only: "Solo ventola", heat_cool: "Auto", silent: "Silenzioso", quiet: "Silenzioso",
+    low: "Bassa", medium: "Media", high: "Alta", vertical: "Oscillazione", horizontal: "Orizzontale", comfort: "Comfort", both: "Entrambe", "3d": "3D", on: "Sì", eco: "Eco", away: "Assenza", boost: "Potente",
+    comfort: "Comfort", sleep: "Notte", none: "Nessuno", home: "Casa", activity: "Attività", program: "Programma", green: "Eco", fast: "Rapido", imemory: "Memoria", manual: "Manuale", night: "Notte" };
+  function nomeScelta(v, k) {
+    const x = String(v).toLowerCase();
+    if (k === "swing" || k === "swingh") { if (x === "on") return "Oscillazione"; if (x === "off") return "Fermo"; }
+    if (k === "preset" && x === "eco") return "Econo";
+    if (k === "modo" && x === "boost") return "Potenziato";
+    if (k === "fan" && /^\d+$/.test(x)) return "Livello " + x;
+    if (TRAD_SCELTA[x]) return TRAD_SCELTA[x];
+    const t = String(v).replace(/_/g, " ").trim(); return t ? t.charAt(0).toUpperCase() + t.slice(1).toLowerCase() : "";
+  }
+  function bloccoScelta(e, d, k, titolo, lista, corrente) {
+    const ops = (Array.isArray(lista) ? lista : []).map(String).filter((x) => x);
+    if (ops.length < 2) return [];
+    const bottoni = ops.map((o) => h("button", { type: "button", class: "cs-chip" + (String(corrente).toLowerCase() === o.toLowerCase() ? " on" : ""), text: nomeScelta(o, k),
+      "aria-pressed": String(corrente).toLowerCase() === o.toLowerCase() ? "true" : "false", "aria-label": titolo + ": " + nomeScelta(o, k) + " — " + d.nome, onclick: () => esegui(e.id, "imposta", k + ":" + o) }));
+    return [h("div", { class: "cs-f-riga" }, h("span", { class: "cs-f-et", text: titolo })), h("div", { class: "cs-chips", role: "group", "aria-label": titolo + " " + d.nome }, ...bottoni)];
+  }
+  function bloccoAcqua(w, d) {
+    const nodi = [], a = att(w), cur = primo(a, "current_temperature"), reg = regolazione(w);
+    if (cur !== null) nodi.push(h("div", { class: "cs-dati-lista", role: "group", "aria-label": "Acqua " + fmt(cur) + " gradi" }, h("div", { class: "cs-dato" }, h("span", { class: "cs-d-l", text: "Acqua adesso" }), h("span", { class: "cs-d-v", text: fmt(cur) + " °C" }))));
+    const corr = () => (valStep.has(w.id) ? valStep.get(w.id) : reg.valore);
+    const val = h("span", { class: "cs-step-v", text: reg.testo(corr()) });
+    const cambia = (dl) => {
+      const nv = Math.min(reg.max, Math.max(reg.min, Math.round((corr() + dl) / reg.passo) * reg.passo));
+      valStep.set(w.id, nv); val.textContent = reg.testo(nv);
+      if (timerStep.has(w.id)) clearTimeout(timerStep.get(w.id));
+      timerStep.set(w.id, setTimeout(() => { timerStep.delete(w.id); const v = valStep.get(w.id); valStep.delete(w.id); if (v !== undefined) esegui(w.id, "imposta", v); }, 700));
+    };
+    nodi.push(h("div", { class: "cs-f-riga" }, h("span", { class: "cs-f-et", text: "Imposta" })),
+      h("div", { class: "cs-step", role: "group", "aria-label": "Temperatura impostata " + d.nome },
+        h("button", { type: "button", class: "cs-preset cs-step-b", text: "−", "aria-label": "Diminuisci la temperatura dell'acqua", onclick: () => cambia(-reg.passo) }), val,
+        h("button", { type: "button", class: "cs-preset cs-step-b", text: "+", "aria-label": "Aumenta la temperatura dell'acqua", onclick: () => cambia(reg.passo) })));
+    const ops = (Array.isArray(a.operation_list) ? a.operation_list : []).filter((o) => String(o).toLowerCase() !== "off");
+    nodi.push(...bloccoScelta(w, d, "modo", "Modalità", ops, a.operation_mode || ""));
+    return nodi;
+  }
+
   /* Corpo del foglio di un dispositivo (usato anche nelle righe espanse di un gruppo): controllo principale,
      «Controlli» (interruttori), «Dati» (misure). Ritorna {nodi, primo}. */
   function corpoD(d, nomeStanza) {
@@ -677,14 +724,14 @@ export function disegnaCasa(h, contenitore, call, opz) {
         const cur = () => (valStep.has(e.id) ? valStep.get(e.id) : reg.valore);
         const val = h("span", { class: "cs-step-v", text: reg.testo(cur()) });
         const cambia = (dl) => {
-          const nv = Math.min(reg.max, Math.max(reg.min, Math.round((cur() + dl) * 2) / 2));
+          const nv = Math.min(reg.max, Math.max(reg.min, Math.round((cur() + dl) / reg.passo) * reg.passo));
           valStep.set(e.id, nv); val.textContent = reg.testo(nv);
           if (timerStep.has(e.id)) clearTimeout(timerStep.get(e.id));
           timerStep.set(e.id, setTimeout(() => { timerStep.delete(e.id); const v = valStep.get(e.id); valStep.delete(e.id); if (v !== undefined) esegui(e.id, "imposta", v); }, 700));
         };
-        const meno = h("button", { type: "button", class: "cs-preset cs-step-b", text: "−", "aria-label": "Diminuisci la temperatura di " + d.nome, onclick: () => cambia(-0.5) });
+        const meno = h("button", { type: "button", class: "cs-preset cs-step-b", text: "−", "aria-label": "Diminuisci la temperatura di " + d.nome, onclick: () => cambia(-reg.passo) });
         nodi.push(h("div", { class: "cs-f-riga" }, h("span", { class: "cs-f-et", text: "Temperatura impostata" })),
-          h("div", { class: "cs-step", role: "group", "aria-label": "Temperatura impostata " + d.nome }, meno, val, h("button", { type: "button", class: "cs-preset cs-step-b", text: "+", "aria-label": "Aumenta la temperatura di " + d.nome, onclick: () => cambia(0.5) })));
+          h("div", { class: "cs-step", role: "group", "aria-label": "Temperatura impostata " + d.nome }, meno, val, h("button", { type: "button", class: "cs-preset cs-step-b", text: "+", "aria-label": "Aumenta la temperatura di " + d.nome, onclick: () => cambia(reg.passo) })));
         primo = meno;
       } else if (reg) {
         const lab = h("span", { class: "cs-f-val", text: reg.testo(reg.valore) });
@@ -695,14 +742,22 @@ export function disegnaCasa(h, contenitore, call, opz) {
         nodi.push(h("div", { class: "cs-f-riga" }, h("span", { class: "cs-f-et", text: reg.etichetta }), lab), inp);
         primo = inp;
       }
+      if (t === "clima") {
+        const a = att(e);
+        nodi.push(...bloccoScelta(e, d, "hvac", "Modalità", a.hvac_modes, st(e)), ...bloccoScelta(e, d, "fan", "Ventola", a.fan_modes, a.fan_mode || ""),
+          ...bloccoScelta(e, d, "swing", "Flusso verticale", a.swing_modes, a.swing_mode || ""), ...bloccoScelta(e, d, "swingh", "Flusso orizzontale", a.swing_horizontal_modes, a.swing_horizontal_mode || ""),
+          ...bloccoScelta(e, d, "preset", "Preset", a.preset_modes, a.preset_mode || ""));
+      }
       if (cmd && t !== "tapparella") {
         const et = (ETICHETTA_FOGLIO[t] && ETICHETTA_FOGLIO[t][cmd]) || ETICHETTE_CMD[cmd];
         nodi.push(h("button", { type: "button", class: "cs-btn sec", text: et, "aria-label": et + " " + d.nome, onclick: () => esegui(e.id, cmd) }));
       }
     }
-    const cs = d.controlli || [];
+    const wh = (d.controlli || []).find((x) => x.dominio === "water_heater");
+    if (wh) nodi.push(...bloccoAcqua(wh, d));
+    const cs = (d.controlli || []).filter((x) => x.dominio !== "water_heater");
     if (cs.length) nodi.push(h("div", { class: "cs-f-sez", text: "Controlli" }), h("div", { class: "cs-ctl-lista", role: "group", "aria-label": "Controlli di " + d.nome }, ...cs.map((c) => rigaControllo(c, d))));
-    const ms = d.misure || [];
+    const ms = (d.misure || []).filter((m) => !(wh && /proc_req_temp/.test(String(m.id || ""))));   // «richiesta del processo» (16°) non e' la temperatura dell'acqua
     if (ms.length) nodi.push(h("div", { class: "cs-f-sez", text: "Dati" }), h("div", { class: "cs-dati-lista", role: "group", "aria-label": "Misure di " + d.nome }, ...ms.map((m) => rigaDato(m, nomeStanza || "", true))));
     return { nodi, primo };
   }
@@ -1047,6 +1102,9 @@ export const CSS_CASA = `
 .cs-range-grande::-moz-range-thumb{width:34px;height:34px;border-radius:50%;border:0;background:var(--card);box-shadow:0 0 0 1px var(--sep)}
 .cs-presets{display:flex;gap:8px;margin-top:4px}
 .cs-preset{display:flex;align-items:center;justify-content:center;flex:1;height:44px;min-height:44px;padding:0 12px;line-height:1.2;border:0;border-radius:14px;background:var(--tint-bg);color:var(--tint-fg);font:inherit;font-size:calc(15px * var(--ts,1));font-weight:600}
+.cs-chips{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px;margin:4px 0 2px}
+.cs-chip{display:flex;align-items:center;justify-content:center;min-width:0;height:44px;min-height:44px;padding:0 10px;border:0;border-radius:14px;background:var(--field);color:var(--text);font:inherit;font-size:calc(15px * var(--ts,1));font-weight:600;line-height:1.2;text-align:center}
+.cs-chip.on{background:var(--accent);color:var(--card)}
 .cs-step{display:flex;align-items:center;gap:8px}
 .cs-step-v{flex:1;text-align:center;font-size:calc(22px * var(--ts,1));font-weight:700}
 .cs-step-b{flex:0 0 64px;font-size:calc(26px * var(--ts,1));line-height:1}
