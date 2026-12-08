@@ -29,6 +29,8 @@ const ICONE = {
   aspirapolvere: ["M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z", "M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"],
   meteo: ["M7 18a4 4 0 0 1-.5-8A5.5 5.5 0 0 1 17 8.5 4.5 4.5 0 0 1 17 18z"],
   musica: ["M9 18V6l11-2v12", "M9 18a3 3 0 1 1-6 0a3 3 0 0 1 6 0z", "M20 16a3 3 0 1 1-6 0a3 3 0 0 1 6 0z"],
+  modo: ["M12 3v18", "M4.5 7.5l15 9", "M19.5 7.5l-15 9"],
+  flusso: ["M3 8h11a3 3 0 1 0-3-3", "M3 12h16a3 3 0 1 1-3 3", "M3 16h8"],
   precedente: ["M6 5v14", "M19 5L9 12l10 7z"],
   successivo: ["M18 5v14", "M5 5l10 7-10 7z"],
   play: ["M7 4l13 8-13 8z"],
@@ -58,6 +60,7 @@ export function tipoDi(e) {
   if (d === "cover") return /garage|gate|cancello/.test(c) ? "garage" : "tapparella";
   if (d === "climate") return "clima";
   if (d === "water_heater") return "acqua";
+  if (d === "vacuum") return "aspirapolvere";
   if (d === "media_player") return "media";
   if (d === "fan") return "ventilatore";
   if (d === "lock") return "serratura";
@@ -83,6 +86,7 @@ export function attiva(e) {
     if (p !== null && !/^(open|opening|aperta|aperto)$/.test(s)) return p > 0;
     return /^(open|opening|aperta|aperto)$/.test(s) || (p !== null && p > 0);
   }
+  if (t === "aspirapolvere") return /^(cleaning|returning|segment_cleaning|zoned_cleaning|spot_cleaning|emptying|washing|drying|in pulizia)/.test(s);
   if (t === "serratura") return /^(unlocked|unlocking|open|sbloccata|aperta)$/.test(s);
   if (t === "allarme") return /^(armed|arming|triggered|pending|attivo)/.test(s);
   if (t === "clima") return !/^(off|spento|)$/.test(s);
@@ -133,7 +137,7 @@ export function regolazione(e) {
 export function comandoTocco(e) {
   if (soloLettura(e)) return null;
   const t = tipoDi(e), on = attiva(e);
-  if (t === "clima") return null;
+  if (t === "clima" || t === "aspirapolvere") return null;
   if (t === "tapparella" || t === "garage" || t === "serratura") return on ? "chiudi" : "apri";
   return on ? "spegni" : "accendi";
 }
@@ -147,9 +151,9 @@ function effetto(e, cmd, valore) {
   else if (cmd === "spegni") stato = t === "allarme" ? "disarmed" : "off";
   else if (cmd === "apri") { stato = t === "serratura" ? "unlocked" : "open"; if (t === "tapparella") a.posizione = 100; }
   else if (cmd === "chiudi") { stato = t === "serratura" ? "locked" : "closed"; if (t === "tapparella") a.posizione = 0; }
-  else if (cmd === "imposta" && typeof valore === "string" && /^(hvac|fan|swing|swingh|preset|modo):/.test(valore)) {
+  else if (cmd === "imposta" && typeof valore === "string" && /^(hvac|fan|swing|swingh|preset|modo|opt|azione):/.test(valore)) {
     const k = valore.split(":")[0], v = valore.slice(k.length + 1);
-    if (k === "hvac") stato = v; else a[CHIAVE_SCELTA[k]] = v;
+    if (k === "hvac") stato = v; else if (k === "fan" && t === "aspirapolvere") a.fan_speed = v; else if (k === "opt") stato = v; else if (k === "azione") { stato = { start: "cleaning", pause: "paused", stop: "idle", base: "returning" }[v] || stato; } else if (CHIAVE_SCELTA[k]) a[CHIAVE_SCELTA[k]] = v;
   } else if (cmd === "imposta" && num(valore) !== null) {
     const v = num(valore);
     if (t === "luce") { a.luminosita = v; stato = v > 0 ? "on" : "off"; }
@@ -668,9 +672,12 @@ export function disegnaCasa(h, contenitore, call, opz) {
   const TRAD_SCELTA = { off: "Spento", auto: "Auto", cool: "Freddo", heat: "Caldo", dry: "Deumidifica", fan_only: "Solo ventola", heat_cool: "Auto", silent: "Silenzioso", quiet: "Silenzioso",
     low: "Bassa", medium: "Media", high: "Alta", vertical: "Oscillazione", horizontal: "Orizzontale", comfort: "Comfort", both: "Entrambe", "3d": "3D", on: "Sì", eco: "Eco", away: "Assenza", boost: "Potente",
     comfort: "Comfort", sleep: "Notte", none: "Nessuno", home: "Casa", activity: "Attività", program: "Programma", green: "Eco", fast: "Rapido", imemory: "Memoria", manual: "Manuale", night: "Notte" };
+  const NOMI_HVAC = { cool: "Raffreddamento", auto: "Auto", heat_cool: "Auto", heat: "Riscaldamento", fan_only: "Ventilazione", dry: "Deumidificazione", off: "Spento" };
   function nomeScelta(v, k) {
     const x = String(v).toLowerCase();
-    if (k === "swing" || k === "swingh") { if (x === "on") return "Oscillazione"; if (x === "off") return "Fermo"; }
+    if (k === "hvac" && NOMI_HVAC[x]) return NOMI_HVAC[x];
+    if (k === "fan" && (x === "quiet" || x === "silent")) return "Silenzioso unità interna";
+    if ((k === "swing" || k === "swingh") && (x === "off" || x === "on" || x === "vertical" || x === "horizontal" || x === "3d" || x === "comfort")) return { off: "Oscillazione off", on: "Oscillazione", vertical: "Oscillazione", horizontal: "Oscillazione orizzontale", "3d": "Flusso comfort", comfort: "Flusso comfort" }[x];
     if (k === "preset" && x === "eco") return "Econo";
     if (k === "modo" && x === "boost") return "Potenziato";
     if (k === "fan" && /^\d+$/.test(x)) return "Livello " + x;
@@ -704,13 +711,119 @@ export function disegnaCasa(h, contenitore, call, opz) {
     return nodi;
   }
 
+  /* ---- Condizionatore (stile app Onecta): accensione, righe a due livelli che aprono un mini-foglio, interruttori Potente/Econo ---- */
+  const FAN_MANUALE = ["1", "2", "3", "4", "5"];
+  const rigaImp = (ico, et, val, aria, fn) => h("button", { type: "button", class: "cs-imp", "aria-label": et + ": " + val + " — " + aria, onclick: fn },
+    h("span", { class: "cs-imp-i" }, icona(ico, 22)), h("span", { class: "cs-imp-t" }, h("span", { class: "cs-imp-e", text: et }), h("span", { class: "cs-imp-v", text: val })), h("span", { class: "cs-imp-f", text: "›" }));
+  function bloccoClima(e, d) {
+    const a = att(e), nodi = [], acceso = st(e) !== "off";
+    nodi.push(h("button", { type: "button", class: "cs-btn sec", text: acceso ? "Spegni" : "Accendi", "aria-label": (acceso ? "Spegni " : "Accendi ") + d.nome, onclick: () => esegui(e.id, acceso ? "spegni" : "accendi") }));
+    const lista = (k) => (Array.isArray(a[k]) ? a[k].map(String) : []);
+    const modi = lista("hvac_modes").filter((x) => x !== "off");
+    const apri = (chiave) => { foglio = { id: d.id, tipo: "scelta", chiave }; disegnaFoglio(); };
+    if (modi.length > 1) nodi.push(rigaImp("modo", "Modalità", acceso ? nomeScelta(st(e), "hvac") : "Spento", "scegli la modalità", () => apri("hvac")));
+    const fm = lista("fan_modes");
+    if (fm.length > 1) { const c = String(a.fan_mode || ""); nodi.push(rigaImp("ventilatore", "Velocità ventola", nomeScelta(c, "fan") + (FAN_MANUALE.includes(c) ? " (manuale)" : ""), "scegli la velocità", () => apri("fan"))); }
+    if (lista("swing_horizontal_modes").length > 1) nodi.push(rigaImp("flusso", "Direzione flusso orizzontale", nomeScelta(a.swing_horizontal_mode || "off", "swingh"), "scegli il flusso", () => apri("swingh")));
+    if (lista("swing_modes").length > 1) nodi.push(rigaImp("flusso", "Direzione flusso verticale", nomeScelta(a.swing_mode || "off", "swing"), "scegli il flusso", () => apri("swing")));
+    const pr = lista("preset_modes"), cur = String(a.preset_mode || "none");
+    const tg = (x, nome) => pr.includes(x) ? h("label", { class: "cs-ctl-riga" + (occupati.has(e.id) ? " occ" : "") }, h("span", { class: "cs-ctl-l", text: nome }),
+      (() => { const i = h("input", { type: "checkbox", class: "cs-sw", "aria-label": nome + " " + d.nome }); i.checked = cur === x; i.addEventListener("change", () => esegui(e.id, "imposta", "preset:" + (i.checked ? x : "none"))); return i; })()) : null;
+    const tt = [tg("boost", "Potente"), tg("eco", "Econo")].filter(Boolean);
+    if (tt.length) nodi.push(h("div", { class: "cs-ctl-lista", role: "group", "aria-label": "Funzioni di " + d.nome }, ...tt));
+    return nodi;
+  }
+  function disegnaFoglioScelta() {
+    const d = trovaD(foglio.did || foglio.id), e = d && d.principale; if (!e) { foglio = null; disegnaFoglio(); return; }
+    const k = foglio.chiave, a = att(e), tit = { hvac: "Modalità", fan: "Velocità ventola", swing: "Direzione flusso verticale", swingh: "Direzione flusso orizzontale" }[k] || "Scegli";
+    const chiave = { hvac: "hvac_modes", fan: "fan_modes", swing: "swing_modes", swingh: "swing_horizontal_modes" }[k];
+    const tutte = (Array.isArray(a[chiave]) ? a[chiave] : []).map(String);
+    const corr = k === "hvac" ? st(e) : String(a[{ fan: "fan_mode", swing: "swing_mode", swingh: "swing_horizontal_mode" }[k]] || "");
+    const nodi = [h("div", { class: "cs-f-testa" }, h("button", { type: "button", class: "cs-f-x", "aria-label": "Indietro", text: "‹", onclick: () => { foglio = { id: d.id, tipo: "dettagli" }; disegnaFoglio(); } }), h("div", { class: "cs-f-tt" }, h("div", { class: "cs-f-nome", text: tit }), h("div", { class: "cs-f-stato", text: d.nome })), chiudi())];
+    let ops = tutte.filter((x) => !(k === "hvac" && x === "off"));
+    if (k === "fan") ops = ops.filter((x) => !FAN_MANUALE.includes(x)).concat(tutte.some((x) => FAN_MANUALE.includes(x)) ? ["manuale"] : []);
+    const attivo = (o) => (k === "fan" && o === "manuale" ? FAN_MANUALE.includes(corr) : corr.toLowerCase() === o.toLowerCase());
+    nodi.push(h("div", { class: "cs-chips", role: "group", "aria-label": tit }, ...ops.map((o) => h("button", { type: "button", class: "cs-chip" + (attivo(o) ? " on" : ""), text: o === "manuale" ? "Manuale" : nomeScelta(o, k),
+      "aria-pressed": attivo(o) ? "true" : "false", onclick: () => esegui(e.id, "imposta", k + ":" + (o === "manuale" ? (tutte.includes("3") ? "3" : tutte.find((x) => FAN_MANUALE.includes(x))) : o)) }))));
+    if (k === "fan" && FAN_MANUALE.includes(corr)) {
+      const liv = tutte.filter((x) => FAN_MANUALE.includes(x)), i = liv.indexOf(corr);
+      const vai = (dl) => { const n = liv[Math.min(liv.length - 1, Math.max(0, i + dl))]; if (n !== corr) esegui(e.id, "imposta", "fan:" + n); };
+      nodi.push(h("div", { class: "cs-f-riga" }, h("span", { class: "cs-f-et", text: "Livello" }), h("span", { class: "cs-f-val", text: corr })),
+        h("div", { class: "cs-step", role: "group", "aria-label": "Livello ventola" }, h("button", { type: "button", class: "cs-preset cs-step-b", text: "−", "aria-label": "Diminuisci il livello", onclick: () => vai(-1) }),
+          h("span", { class: "cs-barre", "aria-hidden": "true" }, ...liv.map((x, j) => h("i", { class: j <= i ? "on" : "", style: "height:" + (10 + j * 6) + "px" }))),
+          h("button", { type: "button", class: "cs-preset cs-step-b", text: "+", "aria-label": "Aumenta il livello", onclick: () => vai(1) })));
+    }
+    montaFoglio(nodi, tit, null);
+  }
+
+  /* ---- Robot aspirapolvere (stile app Roborock): stato, dati, avvisi, comandi, scelte, routine, consumabili, impostazioni ---- */
+  const NOMI_OPZ = { quiet: "Silenziosa", balanced: "Bilanciata", turbo: "Turbo", max: "Max", max_plus: "Max+", gentle: "Delicata", custom: "Personalizza", off: "Spento", low: "Bassa", mild: "Leggera",
+    medium: "Media", moderate: "Moderata", high: "Alta", intense: "Intensa", standard: "Standard", deep: "Profondo", deep_plus: "Profondo+", fast: "Veloce", vacuum: "Aspira", mop: "Lava",
+    vacuum_and_mop: "Aspira e lava", vac_and_mop: "Aspira e lava", custom_water_flow: "Personalizza", smart_mode: "Intelligente" };
+  const nomeOpz = (o) => NOMI_OPZ[String(o).toLowerCase()] || (String(o).replace(/_/g, " ").trim().replace(/^./, (c) => c.toUpperCase()));
+  const NOMI_ROUTINE = { "after meals": "Dopo i pasti", "vac followed by mop": "Aspira e poi lava" };
+  const idFin = (m, re) => re.test(String(m.id || "").toLowerCase());
+  function bloccoRobot(d) {
+    const p = d.principale, ctl = d.controlli || [], ms = d.misure || [], nodi = [];
+    const mis = (re) => ms.find((m) => idFin(m, re));
+    const bat = mis(/_(batteria|battery)$/), area = mis(/area_di_pulizia$|cleaning_area$/), dur = mis(/tempo_di_pulizie$|cleaning_time$/);
+    const pill = (et, v) => h("span", { class: "cs-pill on", text: et + " " + v });
+    const dati = [];
+    if (bat && num(bat.stato) !== null) dati.push(pill("Batteria", Math.round(num(bat.stato)) + "%"));
+    if (area && num(area.stato) !== null) dati.push(pill("Area", fmt(num(area.stato)) + " m²"));
+    if (dur && num(dur.stato) !== null) { const sec = num(dur.stato), u = String(unitaDi(dur)); dati.push(pill("Durata", (u === "min" ? Math.round(sec) : Math.round(sec / 60)) + " min")); }
+    if (dati.length) nodi.push(h("div", { class: "cs-robot-dati", role: "group", "aria-label": "Dati dell'ultima pulizia" }, ...dati));
+    const avvisi = [];
+    const acqua = mis(/mancanza_d_acqua$|water_shortage$/); if (acqua && st(acqua) === "on") avvisi.push("Serbatoio acqua vuoto");
+    const err = mis(/errore_aspirapolvere$|vacuum_error$/); if (err && !/^(none|no_error|unknown|unavailable|ok|)$/.test(st(err))) avvisi.push("Errore: " + String(err.stato).replace(/_/g, " "));
+    const CONS = [[/spazzola_principale|main_brush/, "Spazzola principale"], [/spazzola_laterale|side_brush/, "Spazzola laterale"], [/filtraggio|filter/, "Filtro"], [/sensore|sensor_time/, "Sensori"]];
+    const cons = ms.filter((m) => /tempo_residuo|time_left|tempo_di_filtraggio_rimanente/.test(String(m.id || "")));
+    for (const m of cons) { const n = num(m.stato); if (n !== null && n <= 0) { const c = CONS.find((x) => x[0].test(m.id)); avvisi.push("Da sostituire: " + (c ? c[1].toLowerCase() : m.nome)); } }
+    for (const a of avvisi) nodi.push(h("div", { class: "cs-avviso", role: "status", text: "⚠ " + a }));
+    const az = (et, v, aria) => h("button", { type: "button", class: "cs-chip", text: et, "aria-label": aria + " " + d.nome, onclick: () => esegui(p.id, "imposta", "azione:" + v) });
+    nodi.push(h("div", { class: "cs-chips", role: "group", "aria-label": "Comandi del robot" }, az("Avvia", "start", "Avvia la pulizia di"), az("Pausa", "pause", "Metti in pausa"), az("Stop", "stop", "Ferma"),
+      az("Torna alla base", "base", "Manda alla base"), az("Trova il robot", "trova", "Fai suonare")));
+    const apri = (eid) => { foglio = { id: d.id, tipo: "scelta", eid }; disegnaFoglio(); };
+    const sel = (re) => ctl.find((c) => c.dominio === "select" && idFin(c, re));
+    const righe = [[sel(/cleaning_mode$|modalita_di_pulizia$/), "Modalità di pulizia"], [p && Array.isArray(att(p).fan_speed_list) && att(p).fan_speed_list.length > 1 ? p : null, "Potenza aspirazione"],
+      [sel(/flusso_acqua|mop_intensity|intensita/), "Intensità lavaggio"], [sel(/modalita_panno|mop_mode/), "Percorso"], [sel(/mappa_selezionata|selected_map/), "Mappa"]];
+    for (const [x, et] of righe) {
+      if (!x) continue;
+      const v = x.dominio === "vacuum" ? att(x).fan_speed : x.stato;
+      nodi.push(rigaImp("modo", et, nomeOpz(v || "—"), "scegli", () => apri(x.id)));
+    }
+    const rout = ctl.filter((c) => c.dominio === "button" && st(c) !== "unavailable");
+    if (rout.length) nodi.push(h("div", { class: "cs-f-sez", text: "Routine" }), h("div", { class: "cs-chips", role: "group", "aria-label": "Routine di pulizia" },
+      ...rout.map((c) => { const n = String(c.nome || "").replace(new RegExp("^" + String(d.nome).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s+", "i"), ""); const t = NOMI_ROUTINE[n.toLowerCase()] || n;
+        return h("button", { type: "button", class: "cs-chip", text: t, "aria-label": "Avvia la routine " + t + " di " + d.nome, onclick: () => esegui(c.id, "accendi") }); })));
+    if (cons.length) nodi.push(h("div", { class: "cs-f-sez", text: "Consumabili" }), h("div", { class: "cs-dati-lista", role: "group", "aria-label": "Consumabili" },
+      ...cons.map((m) => { const c = CONS.find((x) => x[0].test(m.id)); const u = unitaDi(m); return h("div", { class: "cs-dato" }, h("span", { class: "cs-d-l", text: c ? c[1] : m.nome }), h("span", { class: "cs-d-v", text: testoStato(m) + (num(m.stato) !== null && !u ? " h" : "") })); })));
+    const imp = ctl.filter(commutabile), chiave = "imp:" + d.id, aperto = espansi.has(chiave);
+    if (imp.length) {
+      nodi.push(h("button", { type: "button", class: "cs-btn sec", text: "Impostazioni (" + imp.length + ") " + (aperto ? "▴" : "▾"), "aria-expanded": aperto ? "true" : "false", onclick: () => { if (espansi.has(chiave)) espansi.delete(chiave); else espansi.add(chiave); render(); } }));
+      if (aperto) nodi.push(h("div", { class: "cs-ctl-lista", role: "group", "aria-label": "Impostazioni di " + d.nome }, ...imp.map((c) => rigaControllo(c, d))));
+    }
+    return nodi;
+  }
+  /* Mini-foglio con le opzioni vere di un select o della potenza del robot */
+  function disegnaFoglioOpz() {
+    const d = trovaD(foglio.id), x = trova(foglio.eid); if (!d || !x) { foglio = null; disegnaFoglio(); return; }
+    const vac = x.dominio === "vacuum", opz = (vac ? att(x).fan_speed_list : att(x).options) || [], corr = String(vac ? att(x).fan_speed : x.stato);
+    const tit = vac ? "Potenza aspirazione" : /cleaning_mode|modalita_di_pulizia/.test(x.id) ? "Modalità di pulizia" : /flusso_acqua|mop_intensity/.test(x.id) ? "Intensità lavaggio" : /modalita_panno|mop_mode/.test(x.id) ? "Percorso" : "Mappa";
+    const testa = h("div", { class: "cs-f-testa" }, h("button", { type: "button", class: "cs-f-x", "aria-label": "Indietro", text: "‹", onclick: () => { foglio = { id: d.id, tipo: "dettagli" }; disegnaFoglio(); } }),
+      h("div", { class: "cs-f-tt" }, h("div", { class: "cs-f-nome", text: tit }), h("div", { class: "cs-f-stato", text: d.nome })), chiudi());
+    const bott = opz.map(String).map((o) => h("button", { type: "button", class: "cs-chip" + (o === corr ? " on" : ""), text: nomeOpz(o), "aria-pressed": o === corr ? "true" : "false", onclick: () => esegui(x.id, "imposta", (vac ? "fan:" : "opt:") + o) }));
+    montaFoglio([testa, h("div", { class: "cs-chips", role: "group", "aria-label": tit }, ...bott)], tit, null);
+  }
+
   /* Corpo del foglio di un dispositivo (usato anche nelle righe espanse di un gruppo): controllo principale,
      «Controlli» (interruttori), «Dati» (misure). Ritorna {nodi, primo}. */
   function corpoD(d, nomeStanza) {
     const p = d.principale, nodi = []; let primo = null;
     if (p && !p.sensibile) {
       const e = p, t = tipoDi(e), stato = testoStato(e), reg = regolazione(e), cmd = soloLettura(e) ? null : comandoTocco(e);
-      if (t === "tapparella" && reg) {
+      if (t === "aspirapolvere") nodi.push(...bloccoRobot(d));
+      else if (t === "tapparella" && reg) {
         const lab = h("span", { class: "cs-f-val", text: stato });
         const inp = h("input", { type: "range", class: "cs-range cs-range-grande", min: reg.min, max: reg.max, step: reg.passo, "aria-label": "Posizione " + d.nome });
         inp.value = String(reg.valore); pintaRange(inp, reg);
@@ -742,12 +855,7 @@ export function disegnaCasa(h, contenitore, call, opz) {
         nodi.push(h("div", { class: "cs-f-riga" }, h("span", { class: "cs-f-et", text: reg.etichetta }), lab), inp);
         primo = inp;
       }
-      if (t === "clima") {
-        const a = att(e);
-        nodi.push(...bloccoScelta(e, d, "hvac", "Modalità", a.hvac_modes, st(e)), ...bloccoScelta(e, d, "fan", "Ventola", a.fan_modes, a.fan_mode || ""),
-          ...bloccoScelta(e, d, "swing", "Flusso verticale", a.swing_modes, a.swing_mode || ""), ...bloccoScelta(e, d, "swingh", "Flusso orizzontale", a.swing_horizontal_modes, a.swing_horizontal_mode || ""),
-          ...bloccoScelta(e, d, "preset", "Preset", a.preset_modes, a.preset_mode || ""));
-      }
+      if (t === "clima") nodi.push(...bloccoClima(e, d));
       if (cmd && t !== "tapparella") {
         const et = (ETICHETTA_FOGLIO[t] && ETICHETTA_FOGLIO[t][cmd]) || ETICHETTE_CMD[cmd];
         nodi.push(h("button", { type: "button", class: "cs-btn sec", text: et, "aria-label": et + " " + d.nome, onclick: () => esegui(e.id, cmd) }));
@@ -755,9 +863,10 @@ export function disegnaCasa(h, contenitore, call, opz) {
     }
     const wh = (d.controlli || []).find((x) => x.dominio === "water_heater");
     if (wh) nodi.push(...bloccoAcqua(wh, d));
-    const cs = (d.controlli || []).filter((x) => x.dominio !== "water_heater");
+    const robot = !!(p && tipoDi(p) === "aspirapolvere");
+    const cs = robot ? [] : (d.controlli || []).filter((x) => x.dominio !== "water_heater");
     if (cs.length) nodi.push(h("div", { class: "cs-f-sez", text: "Controlli" }), h("div", { class: "cs-ctl-lista", role: "group", "aria-label": "Controlli di " + d.nome }, ...cs.map((c) => rigaControllo(c, d))));
-    const ms = (d.misure || []).filter((m) => !(wh && /proc_req_temp/.test(String(m.id || ""))));   // «richiesta del processo» (16°) non e' la temperatura dell'acqua
+    const ms = robot ? [] : (d.misure || []).filter((m) => !(wh && /proc_req_temp/.test(String(m.id || ""))));   // «richiesta del processo» (16°) non e' la temperatura dell'acqua
     if (ms.length) nodi.push(h("div", { class: "cs-f-sez", text: "Dati" }), h("div", { class: "cs-dati-lista", role: "group", "aria-label": "Misure di " + d.nome }, ...ms.map((m) => rigaDato(m, nomeStanza || "", true))));
     return { nodi, primo };
   }
@@ -773,6 +882,7 @@ export function disegnaCasa(h, contenitore, call, opz) {
     if (foglio.tipo === "aperture") { disegnaFoglioAperture(); return; }
     if (foglio.tipo === "vista") { disegnaFoglioVista(); return; }
     if (foglio.tipo === "gruppo") { disegnaFoglioGruppo(); return; }
+    if (foglio.tipo === "scelta") { if (foglio.eid) disegnaFoglioOpz(); else disegnaFoglioScelta(); return; }
     if (foglio.tipo === "conferma") {
       const e = trova(foglio.id); if (!e) { foglio = null; return; }
       const t = tipoDi(e), cmd = foglio.cmd;
@@ -1102,6 +1212,18 @@ export const CSS_CASA = `
 .cs-range-grande::-moz-range-thumb{width:34px;height:34px;border-radius:50%;border:0;background:var(--card);box-shadow:0 0 0 1px var(--sep)}
 .cs-presets{display:flex;gap:8px;margin-top:4px}
 .cs-preset{display:flex;align-items:center;justify-content:center;flex:1;height:44px;min-height:44px;padding:0 12px;line-height:1.2;border:0;border-radius:14px;background:var(--tint-bg);color:var(--tint-fg);font:inherit;font-size:calc(15px * var(--ts,1));font-weight:600}
+.cs-imp{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;margin:6px 0 0;padding:8px 12px;border:0;border-radius:14px;background:var(--field);color:var(--text);font:inherit;text-align:left}
+.cs-imp-i{display:flex;align-items:center;justify-content:center;flex:0 0 36px;height:36px;border-radius:50%;background:var(--tint-bg);color:var(--tint-fg)}
+.cs-imp-t{display:flex;flex-direction:column;flex:1;min-width:0}
+.cs-imp-e{font-size:calc(12px * var(--ts,1));color:var(--sub)}
+.cs-imp-v{font-size:calc(17px * var(--ts,1));font-weight:700;line-height:1.25}
+.cs-imp-f{flex:0 0 auto;font-size:calc(22px * var(--ts,1));color:var(--sub)}
+.cs-barre{flex:1;display:flex;align-items:flex-end;justify-content:center;gap:6px;height:44px}
+.cs-barre i{display:block;width:10px;border-radius:3px;background:var(--field)}
+.cs-barre i.on{background:var(--accent)}
+.cs-robot-dati .cs-pill{display:inline-flex;align-items:center;padding:6px 12px;border-radius:999px;background:var(--tint-bg);color:var(--tint-fg);font-size:calc(14px * var(--ts,1));font-weight:600}
+.cs-robot-dati{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 8px}
+.cs-avviso{margin:4px 0;padding:10px 12px;border-radius:12px;background:var(--warn-bg);color:var(--warn-fg);font-size:calc(14px * var(--ts,1));font-weight:600}
 .cs-chips{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px;margin:4px 0 2px}
 .cs-chip{display:flex;align-items:center;justify-content:center;min-width:0;height:44px;min-height:44px;padding:0 10px;border:0;border-radius:14px;background:var(--field);color:var(--text);font:inherit;font-size:calc(15px * var(--ts,1));font-weight:600;line-height:1.2;text-align:center}
 .cs-chip.on{background:var(--accent);color:var(--card)}
