@@ -52,6 +52,7 @@ export const CSS = `
 .btn.danger{background:var(--danger-bg);color:var(--danger-fg)}
 /* barre fisse: restano dentro l'area che scorre */
 .abar{box-shadow:var(--ombra)}
+:host{height:var(--app-h,100dvh)}
 .tabbar{box-shadow:var(--ombra)}
 /* barra più in basso: appoggiata al bordo sicuro, più spazio ai contenuti sopra */
 @media (max-width:899px){.tabbar,:host([data-pwa]) .tabbar{margin-bottom:var(--barra-giu)}}
