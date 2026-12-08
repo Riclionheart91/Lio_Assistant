@@ -16,28 +16,6 @@
   };
   f(); addEventListener("resize", f); addEventListener("orientationchange", () => setTimeout(f, 200)); addEventListener("pageshow", f); if (window.visualViewport) window.visualViewport.addEventListener("resize", f); addEventListener("visibilitychange", f);
 })();
-/* DIAGNOSTICA TEMPORANEA (dbg2): mostra le misure reali dello schermo in alto; si chiude toccandola. */
-(function diagnostica() {
-  try {
-    const d = document.createElement("div");
-    d.style.cssText = "position:fixed;top:2px;left:8px;right:8px;z-index:99999;font:10px/1.25 monospace;color:#9fe;background:rgba(0,0,0,.75);padding:2px 4px;border-radius:6px;white-space:pre-wrap;pointer-events:auto";
-    d.addEventListener("click", () => d.remove());
-    document.body.appendChild(d);
-    const sa = document.createElement("div");
-    sa.style.cssText = "position:fixed;left:0;top:0;width:0;height:0;padding-bottom:env(safe-area-inset-bottom,0px);padding-top:env(safe-area-inset-top,0px);visibility:hidden";
-    document.body.appendChild(sa);
-    const r = (el) => { if (!el) return "-"; const b = el.getBoundingClientRect(); return Math.round(b.top) + "→" + Math.round(b.bottom) + " h" + Math.round(b.height); };
-    const t = () => {
-      const pn = document.querySelector("assistente-panel");
-      const sr = pn && pn.shadowRoot;
-      const cs = getComputedStyle(sa);
-      d.textContent = "dbg3 inner " + innerWidth + "x" + innerHeight + " scr " + screen.width + "x" + screen.height + " vv " + Math.round((visualViewport || {}).height || 0) +
-        " app-h " + document.documentElement.style.getPropertyValue("--app-h") + " sa " + cs.paddingTop + "/" + cs.paddingBottom + " sta " + (navigator.standalone ? 1 : 0) + "\n" +
-        "html " + r(document.documentElement) + " panel " + r(pn) + " app " + r(sr && sr.querySelector(".app")) + " bar " + r(sr && sr.querySelector(".tabbar"));
-    };
-    t(); setInterval(t, 1000);
-  } catch (e) { /* ignora */ }
-})();
 const v = new URL(import.meta.url).search;
 const { creaAuth, creaHass } = await import("./lio_ha.js" + v);
 
