@@ -4,7 +4,7 @@ export const CSS = `
 :host{--sp-1:4px;--sp-2:8px;--sp-3:12px;--sp-4:16px;--sp-5:20px;--sp-6:28px;
   --r-card:12px;--r-ctl:12px;--r-pill:999px;--tap:44px;
   --ombra:0 6px 22px var(--overlay);
-  --fondo-barra:calc(68px + max(4px,calc(env(safe-area-inset-bottom,0px) - 26px)) + 8px)}
+  --fondo-barra:calc(60px + var(--barra-giu) + 8px);--barra-giu:max(0px,calc(env(safe-area-inset-bottom,0px) - 34px))}
 /* ritmo verticale e margini laterali: gli stessi in tutte le schermate */
 .page{gap:var(--sp-5);padding:var(--sp-3) var(--sp-4) calc(var(--fondo-barra) + var(--sp-4))}
 .sec,.dec{gap:var(--sp-2)}
@@ -53,6 +53,8 @@ export const CSS = `
 /* barre fisse: restano dentro l'area che scorre */
 .abar{box-shadow:var(--ombra)}
 .tabbar{box-shadow:var(--ombra)}
+/* barra più in basso: appoggiata al bordo sicuro, più spazio ai contenuti sopra */
+@media (max-width:899px){.tabbar,:host([data-pwa]) .tabbar{margin-bottom:var(--barra-giu)}}
 .abar button{font-size:calc(11px * var(--ts,1))}
 /* blocchi a scomparsa (Strumenti, Altro da decidere): stessa scheda delle liste */
 .page>.blocco>.blocco-h{background:var(--card);border-radius:var(--r-card);padding:var(--sp-2) var(--sp-4)}
