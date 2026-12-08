@@ -4,17 +4,22 @@
 /* iPhone (app dalla schermata Home): porta l'app fino al bordo fisico e tiene la barra a pillola dentro lo schermo.
  * Sta qui (file versionato) e non in lio.html, che il service worker serve dalla cache anche dopo un aggiornamento. */
 (function altezzaApp() {
+  /* Altezza = area visibile SENZA tastiera: quando la tastiera si apre l'area si accorcia, ma la barra a pillola
+     deve restare dov'è (la tastiera la copre) invece di salire e sovrapporsi ai contenuti. */
+  let base = 0, larg = 0;
   const f = () => {
     try {
-      /* niente test su "standalone": sull'iPhone non è affidabile (la finestra può risultare più alta di 70 pt dello schermo);
-         su touch in verticale l'altezza vera è quella dello schermo */
-      const touch = matchMedia("(pointer:coarse)").matches || navigator.maxTouchPoints > 0;
-      let h = innerHeight;
-      h = Math.round((window.visualViewport && window.visualViewport.height) || innerHeight); /* area realmente visibile: si adatta a qualunque schermo (la finestra parte sotto la barra di stato) */
-      document.documentElement.style.setProperty("--app-h", h + "px");
+      const vv = window.visualViewport;
+      const h = Math.round((vv && vv.height) || innerHeight);
+      const w = Math.round(innerWidth);
+      if (w !== larg) { larg = w; base = h; }                      // rotazione / cambio schermo: riparte da zero
+      else if (h > base) base = h;                                // l'area è cresciuta (tastiera chiusa)
+      else if (base - h < 120) base = h;                          // piccoli aggiustamenti (barre di sistema), non la tastiera
+      document.documentElement.style.setProperty("--app-h", base + "px");
     } catch (e) { /* ignora */ }
   };
-  f(); addEventListener("resize", f); addEventListener("orientationchange", () => setTimeout(f, 200)); addEventListener("pageshow", f); if (window.visualViewport) window.visualViewport.addEventListener("resize", f); addEventListener("visibilitychange", f);
+  f(); addEventListener("resize", f); addEventListener("orientationchange", () => { larg = 0; setTimeout(f, 200); }); addEventListener("pageshow", f);
+  if (window.visualViewport) window.visualViewport.addEventListener("resize", f);
 })();
 const v = new URL(import.meta.url).search;
 const { creaAuth, creaHass } = await import("./lio_ha.js" + v);
