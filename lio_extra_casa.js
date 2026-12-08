@@ -21,6 +21,13 @@ const ICONE = {
   garage: ["M3 21V9l9-6 9 6v12", "M7 21v-8h10v8", "M7 16h10"],
   allarme: ["M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"],
   sensore: ["M3 12h4l2-5 4 10 2-5h6"],
+  telecamera: ["M3 7h13a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H3z", "M17 10l4-2v8l-4-2"],
+  rete: ["M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z", "M3 12h18", "M12 3c3 3 3 15 0 18", "M12 3c-3 3-3 15 0 18"],
+  elettrodomestico: ["M5 3h14a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z", "M4 8h16", "M9 15a3 3 0 1 0 6 0a3 3 0 1 0-6 0"],
+  frigo: ["M7 3h10a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z", "M6 10h12", "M9 6v2", "M9 13v3"],
+  boiler: ["M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z", "M12 8v5", "M10 16h4"],
+  aspirapolvere: ["M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z", "M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"],
+  meteo: ["M7 18a4 4 0 0 1-.5-8A5.5 5.5 0 0 1 17 8.5 4.5 4.5 0 0 1 17 18z"],
 };
 const NOMI_TIPO = { luce: "Luce", presa: "Presa", tapparella: "Tapparella", clima: "Clima", media: "Media", ventilatore: "Ventilatore", serratura: "Serratura", porta: "Porta", finestra: "Finestra", garage: "Garage", allarme: "Allarme", sensore: "Sensore" };
 
@@ -73,7 +80,7 @@ export function attiva(e) {
   if (t === "serratura") return /^(unlocked|unlocking|open|sbloccata|aperta)$/.test(s);
   if (t === "allarme") return /^(armed|arming|triggered|pending|attivo)/.test(s);
   if (t === "clima") return !/^(off|spento|)$/.test(s);
-  if (t === "media") return !/^(off|spento|standby|)$/.test(s);
+  if (t === "media") return !/^(off|spento|standby|idle|)$/.test(s);
   if (t === "porta" || t === "finestra") return /^(on|open|aperta)$/.test(s);
   return /^(on|acceso|playing)$/.test(s);
 }
@@ -93,7 +100,7 @@ export function testoStato(e) {
   if (t === "serratura") return on ? "Sbloccata" : "Bloccata";
   if (t === "allarme") return s === "triggered" ? "Scattato" : on ? "Attivo" : "Disattivato";
   if (t === "clima") { const a = tempAttuale(e); if (!on) return "Spento"; return a !== null ? fmt(a) + " °C" : (tempImposta(e) !== null ? "Imposta " + fmt(tempImposta(e)) + " °C" : "Acceso"); }
-  if (t === "media") { if (s === "playing") return "In riproduzione"; if (s === "paused") return "In pausa"; return on ? "Acceso" : "Spento"; }
+  if (t === "media") { if (s === "playing") return "In riproduzione"; if (s === "paused") return "In pausa"; if (s === "idle") return "Inattivo"; return on ? "Acceso" : "Spento"; }
   if (t === "porta") return on ? "Aperta" : "Chiusa";
   if (t === "finestra") return on ? "Aperta" : "Chiusa";
   /* sensore */
@@ -146,21 +153,47 @@ function effetto(e, cmd, valore) {
 const VERBI = { apri: "aprire", chiudi: "chiudere", accendi: "attivare", spegni: "disattivare", imposta: "modificare" };
 const ETICHETTE_CMD = { apri: "Apri", chiudi: "Chiudi", accendi: "Accendi", spegni: "Spegni" };
 
-/* ---- Schermata (Casa v2) ---------------------------------------------------------------------
-   Intestazione compatta (titolo + una riga di pillole + «⋯» con le azioni rapide), stanze come sezioni piatte con
-   tessere 2 colonne stile app Casa. Tocco = azione principale; la freccia (o la pressione lunga) apre il foglio con i
-   controlli ricchi. I sensori non sono mai tessere: sono dati (temp/umidita' nell'intestazione stanza, il resto nel foglio). */
+/* ---- Dispositivi (Casa v3) ------------------------------------------------------------------
+   Il backend manda stanze[].dispositivi e gruppi[].dispositivi: D = {id, nome, tipo, principale, controlli, misure}.
+   Una TESSERA per dispositivo (non per entita'); il foglio del dispositivo ha il controllo principale, i «Controlli»
+   (interruttori secondari) e i «Dati» (misure di sola lettura). Il vecchio formato (stanze[].entita) e' ancora letto:
+   normalizza() lo porta allo stesso modello. */
+export const SISTEMA = "__sistema";
+const COMMUTABILI = ["switch", "input_boolean", "light", "fan"];
+/* Interruttore secondario comandabile (gli altri controlli — select, number… — si vedono come dati). */
+export const commutabile = (e) => !!e && !e.lettura && COMMUTABILI.includes(String(e.dominio || "").toLowerCase());
+const ICONE_D = { luce: "luce", tapparella: "tapparella", clima: "clima", media: "media", elettrodomestico: "elettrodomestico", presa: "presa", aspirapolvere: "aspirapolvere",
+  sicurezza: "allarme", telecamera: "telecamera", rete: "rete", altro: "sensore", ventilatore: "ventilatore", meteo: "meteo" };
+/* Chiave dell'icona di un dispositivo: il tipo, affinato dal nome (frigo, scaldabagno, lavatrice…). */
+export function iconaDi(d) {
+  const n = String(d.nome || "").toLowerCase();
+  if (/frigo|freezer|congelator/.test(n)) return "frigo";
+  if (/scaldabagno|boiler/.test(n)) return "boiler";
+  if (/lavatrice|asciugatrice|asciugabiancheria|lavastoviglie/.test(n)) return "elettrodomestico";
+  const t = d.tipo || (d.principale ? tipoDi(d.principale) : "altro");
+  if (t === "altro" && !d.principale) { const m = (d.misure || [])[0]; if (m && (tipoDi(m) === "finestra" || tipoDi(m) === "porta") && ICONE[tipoDi(m)]) return tipoDi(m); }
+  return ICONE_D[t] || (ICONE[t] ? t : "sensore");
+}
+const ICONA_GRUPPO = { adguard: "rete", frigate: "telecamera", media: "media", meteo: "meteo", altro: "sensore" };
+export const iconaGruppo = (g) => (ICONE[g.icona] ? g.icona : ICONA_GRUPPO[g.tipo] || "sensore");
+
 const testoPosizione = (e, v) => (v <= 0 ? "Chiusa" : v <= SOGLIA_CHIUSA ? (notteDi(e) ? "Chiusa per la notte" : "Chiusa (" + Math.round(v) + "%)") : v >= 100 ? "Aperta" : "Aperta " + Math.round(v) + "%");
 const ETICHETTA_FOGLIO = { media: { accendi: "Riproduci", spegni: "Pausa" } };
 
 export function disegnaCasa(h, contenitore, call, opz) {
   opz = opz || {};
-  let dati = null, filtro = null, errore = "", foglio = null; // foglio: {tipo:"dettagli"|"conferma"|"massa"|"menu"|"misure"|"vista", id?, cmd?, stanza?}
+  let dati = null, filtro = null, errore = "", foglio = null; // foglio: {tipo:"dettagli"|"gruppo"|"conferma"|"massa"|"menu"|"misure"|"vista", id?, cmd?, stanza?}
   const occupati = new Set();
+  const espansi = new Set();          // righe aperte nel foglio di un gruppo
   const svuota = (n) => { while (n.firstChild) n.removeChild(n.firstChild); };
   const stanzeDati = () => (dati && dati.stanze) || [];
-  const trova = (id) => { for (const s of stanzeDati()) for (const e of s.entita || []) if (e.id === id) return e; return null; };
-  const stanzaDi = (id) => stanzeDati().find((s) => (s.entita || []).some((e) => e.id === id)) || null;
+  const gruppiDati = () => (dati && dati.gruppi) || [];
+  const dispDi = (s) => s.dispositivi || [];
+  const tuttiD = () => { const o = []; for (const s of stanzeDati()) o.push(...dispDi(s)); for (const g of gruppiDati()) o.push(...(g.dispositivi || [])); return o; };
+  const entitaDi = (d) => [d.principale].concat(d.controlli || [], d.misure || []).filter(Boolean);
+  const trova = (id) => { for (const d of tuttiD()) for (const e of entitaDi(d)) if (e.id === id) return e; return null; };
+  const trovaD = (id) => tuttiD().find((d) => d.id === id) || null;
+  const stanzaDiD = (id) => stanzeDati().find((s) => dispDi(s).some((d) => d.id === id)) || null;
 
   const radice = h("div", { class: "cs" });
   // dentro il pannello il titolo lo disegna l'intestazione standard (opz.senzaTitolo); da solo il modulo mostra il suo
@@ -179,30 +212,31 @@ export function disegnaCasa(h, contenitore, call, opz) {
 
   function mostraErrore(m) { errore = m || ""; avviso.hidden = !errore; avviso.textContent = errore; }
 
-  /* Selettore stanze: chip bassi, scorrevoli. */
+  /* Selettore stanze: chip bassi, scorrevoli (+ «Sistema» se ci sono gruppi). */
   let bottoniNav = [];
   function costruisciNav() {
     svuota(navBox); bottoniNav = [];
-    const stanze = stanzeDati();
-    if (stanze.length < 2) { navBox.hidden = true; return; }
+    const stanze = stanzeDati(), conSistema = gruppiDati().length > 0;
+    if (stanze.length + (conSistema ? 1 : 0) < 2) { navBox.hidden = true; return; }
     navBox.hidden = false;
     const striscia = h("div", { class: "cs-seg", role: "tablist", "aria-label": "Stanze" });
-    const voci = [{ nome: "Tutte", k: null }].concat(stanze.map((s) => ({ nome: s.nome, k: s.nome })));
+    const voci = [{ nome: "Tutte", k: null }].concat(stanze.map((s) => ({ nome: s.nome, k: s.nome })), conSistema ? [{ nome: "Sistema", k: SISTEMA }] : []);
     for (const v of voci) {
-      const b = h("button", { type: "button", class: "cs-segb", role: "tab", text: v.nome, "aria-label": v.k === null ? "Tutte le stanze" : "Stanza " + v.nome,
+      const b = h("button", { type: "button", class: "cs-segb", role: "tab", text: v.nome, "aria-label": v.k === null ? "Tutte le stanze" : v.k === SISTEMA ? "Sistema" : "Stanza " + v.nome,
         onclick: () => { filtro = v.k; aggiornaNav(); render(); } });
       b.__k = v.k; bottoniNav.push(b); striscia.appendChild(b);
     }
     navBox.appendChild(striscia); aggiornaNav();
   }
   function aggiornaNav() {
-    if (filtro !== null && !stanzeDati().some((s) => s.nome === filtro)) filtro = null;
+    if (filtro !== null && filtro !== SISTEMA && !stanzeDati().some((s) => s.nome === filtro)) filtro = null;
+    if (filtro === SISTEMA && !gruppiDati().length) filtro = null;
     for (const b of bottoniNav) { const on = b.__k === filtro; b.classList.toggle("on", on); b.setAttribute("aria-selected", on ? "true" : "false"); }
   }
 
-  function descrizione(e) {
-    const t = tipoDi(e), s = testoStato(e), c = comandoTocco(e);
-    let a = NOMI_TIPO[t] + " " + e.nome + ", " + s + ".";
+  function descrizione(e, nome) {
+    const t = tipoDi(e), s = testoStato(e), c = comandoTocco(e), n = nome || e.nome;
+    let a = NOMI_TIPO[t] + " " + n + ", " + s + ".";
     if (e.sensibile && c) a += " Richiede conferma: " + ETICHETTE_CMD[c].toLowerCase() + ".";
     else if (c) a += " Tocca per " + ETICHETTE_CMD[c].toLowerCase() + ".";
     else if (t === "clima") a += " Tocca per regolare.";
@@ -213,7 +247,7 @@ export function disegnaCasa(h, contenitore, call, opz) {
   const valStep = new Map();          // id -> valore in attesa
   const plurale = (n, uno, molti) => n + " " + (n === 1 ? uno : molti);
 
-  /* ---- Sensori = DATI, mai pulsanti: legati alla stanza o al dispositivo a cui appartengono ---- */
+  /* ---- Sensori = DATI, mai pulsanti ---- */
   const PAROLE_VUOTE = new Set(["sensore", "sensori", "temperatura", "umidita", "batteria", "consumo", "consumi", "potenza", "energia", "finestra", "porta", "contatto", "stato", "livello", "della", "dello", "delle", "del", "nel", "nella"]);
   const parole = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").split(/[^a-z0-9]+/).filter((w) => (w.length >= 3 || w === "tv") && !PAROLE_VUOTE.has(w));
   const unitaDi = (e) => String(att(e).unita || att(e).unit_of_measurement || "");
@@ -235,7 +269,7 @@ export function disegnaCasa(h, contenitore, call, opz) {
     if (g === "finestra" || g === "porta") return parole(e.nome).filter((w) => !parole(stanza).includes(w)).length ? e.nome : ETICHETTA_DATO[g];
     return sulDispositivo && ETICHETTA_DATO[g] ? ETICHETTA_DATO[g] : e.nome;
   };
-  /* Divide le entita' di una stanza: dispositivi (con le loro misure), misure di stanza e misure senza padrone. */
+  /* Vecchio formato: divide le entita' di una stanza in dispositivi (con le loro misure), misure di stanza e misure senza padrone. */
   function misureDi(s) {
     const ent = s.entita || [], dispositivi = ent.filter((e) => !soloLettura(e)), misure = ent.filter(soloLettura);
     const perDisp = new Map(), stanza = [], libere = [];
@@ -254,14 +288,30 @@ export function disegnaCasa(h, contenitore, call, opz) {
     }
     return { perDisp, stanza, libere };
   }
+  /* Porta i dati (nuovo o vecchio formato) allo stesso modello: ogni stanza ha dispositivi, temp, umidita, libere. */
+  function normalizza(dd) {
+    if (!Array.isArray(dd.stanze)) dd.stanze = [];
+    if (!Array.isArray(dd.gruppi)) dd.gruppi = [];
+    for (const s of dd.stanze) {
+      if (Array.isArray(s.dispositivi)) { s.libere = s.libere || []; continue; }
+      const md = misureDi(s);
+      s.dispositivi = (s.entita || []).filter((e) => !soloLettura(e)).map((e) => ({ id: e.id, nome: e.nome, tipo: tipoDi(e), principale: e, controlli: [], misure: md.perDisp.get(e.id) || [] }));
+      s.libere = md.libere;
+      const t = md.stanza.find((m) => genereDato(m) === "temperatura"), u = md.stanza.find((m) => genereDato(m) === "umidita");
+      s.temp = t ? num(t.stato) : null; s.umidita = u ? num(u.stato) : null;
+    }
+    for (const x of dd.stanze.concat(dd.gruppi)) for (const d of x.dispositivi || []) { d.controlli = d.controlli || []; d.misure = d.misure || []; d.principale = d.principale || null; }
+    return dd;
+  }
+  const haContenuto = (dd) => !!dd && ((dd.stanze || []).some((s) => (s.dispositivi || s.entita || []).length || (s.libere || []).length) || (dd.gruppi || []).some((g) => (g.dispositivi || []).length));
+
   /* «24,6° · 52%» per l'intestazione della stanza (temperatura del sensore, altrimenti quella del clima) */
-  function metaStanza(s, md) {
-    const t = md.stanza.find((m) => genereDato(m) === "temperatura"), u = md.stanza.find((m) => genereDato(m) === "umidita");
-    let tv = t ? num(t.stato) : null;
-    if (tv === null) { const c = (s.entita || []).find((e) => tipoDi(e) === "clima" && tempAttuale(e) !== null); if (c) tv = tempAttuale(c); }
-    const uv = u ? num(u.stato) : null;
+  function metaStanza(s) {
+    let tv = num(s.temp);
+    if (tv === null) { const c = dispDi(s).map((d) => d.principale).find((e) => e && tipoDi(e) === "clima" && tempAttuale(e) !== null); if (c) tv = tempAttuale(c); }
+    const uv = num(s.umidita);
     const p = []; if (tv !== null) p.push(fmt(tv) + "°"); if (uv !== null) p.push(Math.round(uv) + "%");
-    return { testo: p.join(" · "), aria: (tv !== null ? "Temperatura " + fmt(tv) + " gradi" : "") + (tv !== null && uv !== null ? ", " : "") + (uv !== null ? "umidità " + Math.round(uv) + "%" : "") };
+    return { tv, testo: p.join(" · "), aria: (tv !== null ? "Temperatura " + fmt(tv) + " gradi" : "") + (tv !== null && uv !== null ? ", " : "") + (uv !== null ? "umidità " + Math.round(uv) + "%" : "") };
   }
   const rigaDato = (m, stanzaNome, sulDispositivo) => {
     const l = etichettaDato(m, stanzaNome, sulDispositivo), v = testoStato(m), g = genereDato(m);
@@ -269,12 +319,46 @@ export function disegnaCasa(h, contenitore, call, opz) {
     return h("div", { class: "cs-dato" + (aperto ? " att" : ""), role: "group", "aria-label": l + ": " + v }, h("span", { class: "cs-d-l", text: l }), h("span", { class: "cs-d-v", text: v }));
   };
 
+  /* ---- Stato breve di un dispositivo e di un gruppo ---- */
+  const tempTesto = (m) => { const n = num(m.stato); return n !== null && !unitaDi(m) ? fmt(n) + " °C" : testoStato(m); };
+  const apertoDi = (d) => (d.misure || []).filter((m) => (tipoDi(m) === "finestra" || tipoDi(m) === "porta") && attiva(m));
+  function statoD(d) {
+    const p = d.principale;
+    if (p && !soloLettura(p)) {
+      const x = testoStato(p), tm = (d.misure || []).find((m) => genereDato(m) === "temperatura");
+      return tipoDi(p) === "clima" && x === "Acceso" && tm ? tempTesto(tm) : x;
+    }
+    const ap = apertoDi(d); if (ap.length) return tipoDi(ap[0]) === "porta" ? "Porta aperta" : "Aperta";
+    const t = (d.misure || []).find((m) => genereDato(m) === "temperatura"); if (t) return tempTesto(t);
+    const cs = (d.controlli || []).filter(commutabile); if (cs.length) return cs.filter(attiva).length + "/" + cs.length + " attivi";
+    const m0 = (d.misure || [])[0]; if (m0) return testoStato(m0);
+    return p ? testoStato(p) : "—";
+  }
+  const attivoD = (d) => (d.principale && !soloLettura(d.principale) ? attiva(d.principale) : (d.controlli || []).some((c) => commutabile(c) && attiva(c)) || apertoDi(d).length > 0);
+  const controlliDi = (g) => { const o = []; for (const d of g.dispositivi || []) { if (commutabile(d.principale)) o.push(d.principale); o.push(...(d.controlli || []).filter(commutabile)); } return o; };
+  function statoGruppo(g) {
+    const ds = g.dispositivi || [], cs = controlliDi(g);
+    if (g.tipo === "adguard") { const pr = cs.find((c) => /protezione/i.test(c.nome) || /protezione|protection/i.test(c.id)); if (pr) return attiva(pr) ? "Protezione attiva" : "Protezione spenta"; }
+    if (g.tipo === "frigate") { const dt = cs.filter((c) => /detect/i.test(c.nome) || /detect/i.test(c.id)); if (dt.length) return "Detect " + dt.filter(attiva).length + "/" + dt.length + " attivi"; }
+    if (g.tipo === "media") { const pl = ds.filter((d) => d.principale && st(d.principale) === "playing").length; return pl ? plurale(pl, "in riproduzione", "in riproduzione") : "Niente in riproduzione"; }
+    if (g.tipo === "meteo") { for (const d of ds) { const t = (d.misure || []).find((m) => genereDato(m) === "temperatura"); if (t) return tempTesto(t); } }
+    return plurale(ds.length, "dispositivo", "dispositivi");
+  }
+  function attivoGruppo(g) {
+    const cs = controlliDi(g);
+    if (g.tipo === "adguard") { const pr = cs.find((c) => /protezione|protection/i.test(c.nome + " " + c.id)); return pr ? attiva(pr) : cs.some(attiva); }
+    if (g.tipo === "media") return (g.dispositivi || []).some((d) => d.principale && attiva(d.principale));
+    if (g.tipo === "meteo") return false;
+    return cs.some(attiva);
+  }
+
   /* ---- Intestazione: UNA riga di pillole ---- */
   function riepilogoCasa() {
-    const tutte = []; for (const s of stanzeDati()) tutte.push(...(s.entita || []));
-    const luci = tutte.filter((e) => tipoDi(e) === "luce" && !soloLettura(e)), lAcc = luci.filter(attiva).length;
-    const fin = tutte.filter((e) => tipoDi(e) === "finestra" && attiva(e)).length;
-    const temps = tutte.map((e) => (tipoDi(e) === "clima" ? tempAttuale(e) : (genereDato(e) === "temperatura" && soloLettura(e) ? num(e.stato) : null))).filter((v) => v !== null && v !== undefined);
+    const ds = []; for (const s of stanzeDati()) ds.push(...dispDi(s));
+    const luci = ds.map((d) => d.principale).filter((e) => e && tipoDi(e) === "luce" && !soloLettura(e)), lAcc = luci.filter(attiva).length;
+    const fin = ds.reduce((n, d) => n + (d.misure || []).filter((m) => tipoDi(m) === "finestra" && attiva(m)).length, 0)
+      + stanzeDati().reduce((n, s) => n + (s.libere || []).filter((m) => tipoDi(m) === "finestra" && attiva(m)).length, 0);
+    const temps = stanzeDati().map((s) => metaStanza(s).tv).filter((v) => v !== null);
     const voci = [];
     if (luci.length) voci.push({ t: lAcc ? plurale(lAcc, "luce accesa", "luci accese") : "luci spente", on: lAcc > 0 });
     if (fin) voci.push({ t: plurale(fin, "finestra aperta", "finestre aperte"), warn: true });
@@ -284,59 +368,76 @@ export function disegnaCasa(h, contenitore, call, opz) {
     return voci;
   }
   const bersagli = (tipo, cmd) => {
-    const out = []; for (const s of stanzeDati()) for (const e of s.entita || []) {
-      if (tipoDi(e) !== tipo || soloLettura(e) || e.sensibile) continue;
+    const out = []; for (const s of stanzeDati()) for (const d of dispDi(s)) { const e = d.principale;
+      if (!e || tipoDi(e) !== tipo || soloLettura(e) || e.sensibile) continue;
       if ((cmd === "spegni" || cmd === "chiudi") && attiva(e)) out.push(e.id);
     }
     return out;
   };
   function disegnaBarra() {
     svuota(pille); svuota(barra);
-    if (!dati || !stanzeDati().length) { barra.hidden = true; return; }
+    if (!dati || !haContenuto(dati)) { barra.hidden = true; return; }
     barra.hidden = false; barra.appendChild(pille); barra.appendChild(piu);
     for (const x of riepilogoCasa()) pille.appendChild(h("span", { class: "cs-pill" + (x.on ? " on" : "") + (x.warn ? " warn" : ""), text: x.t }));
   }
 
-  /* ---- Tessera ---- */
-  function tessera(e, misure) {
-    const t = tipoDi(e), on = attiva(e), sola = soloLettura(e);
-    const apertaF = (misure || []).some((m) => (tipoDi(m) === "finestra" || tipoDi(m) === "porta") && attiva(m));
-    const cls = "cs-tess" + (on ? " on" : "") + (sola ? " lettura" : "") + (occupati.has(e.id) ? " occ" : "");
-    const pos = posizione(e);
-    const fill = t === "tapparella" && !sola ? h("span", { class: "cs-fill", "aria-hidden": "true", style: "height:" + Math.max(0, Math.min(100, pos !== null ? pos : (on ? 100 : 0))) + "%" }) : null;
+  /* ---- Tessera di un dispositivo ---- */
+  const haDettagli = (d) => { const p = d.principale; if (p && p.sensibile) return false; return !!((p && regolazione(p)) || (d.controlli || []).length || (d.misure || []).length); };
+  function tessera(d) {
+    const p = d.principale, e = p, stato = statoD(d);
+    const sola = !!p && soloLettura(p) && !haDettagli(d) || (!p && !haDettagli(d));
+    const on = attivoD(d), occ = !!(p && occupati.has(p.id));
+    const cls = "cs-tess" + (on ? " on" : "") + (sola ? " lettura" : "") + (occ ? " occ" : "");
+    const apertaF = apertoDi(d).length > 0;
+    const pos = p ? posizione(p) : null;
+    const fill = p && tipoDi(p) === "tapparella" && !sola ? h("span", { class: "cs-fill", "aria-hidden": "true", style: "height:" + Math.max(0, Math.min(100, pos !== null ? pos : (on ? 100 : 0))) + "%" }) : null;
     const dot = apertaF ? h("span", { class: "cs-dot", role: "img", "aria-label": "Finestra aperta" }) : null;
-    const ico = h("span", { class: "cs-t-ico" }, icona(t));
-    const testi = h("span", { class: "cs-t-testi" }, h("span", { class: "cs-nome", text: e.nome }), h("span", { class: "cs-stato", text: testoStato(e) }));
-    if (sola) return h("div", { class: cls, role: "group", "aria-label": NOMI_TIPO[t] + " " + e.nome + ", " + testoStato(e) }, h("span", { class: "cs-t-main" }, ico, testi));
-    const reg = regolazione(e), cmd = comandoTocco(e);
-    const haDettagli = !e.sensibile && !!(reg || (misure && misure.length));
+    const ico = h("span", { class: "cs-t-ico" }, icona(iconaDi(d)));
+    const testi = h("span", { class: "cs-t-testi" }, h("span", { class: "cs-nome", text: d.nome }), h("span", { class: "cs-stato", text: stato }));
+    const nomeTipo = p ? NOMI_TIPO[tipoDi(p)] : "Dispositivo";
+    if (sola) return h("div", { class: cls, role: "group", "aria-label": nomeTipo + " " + d.nome + ", " + stato }, h("span", { class: "cs-t-main" }, ico, testi));
+    const cmd = p && !soloLettura(p) ? comandoTocco(p) : null, det = haDettagli(d);
     const azione = () => {
-      const x = trova(e.id); if (!x || occupati.has(x.id)) return;
-      if (!cmd) { if (regolazione(x)) apriDettagli(x.id); return; }
-      if (x.sensibile) apriConferma(x.id, comandoTocco(x)); else esegui(x.id, comandoTocco(x));
+      const x = p ? trova(p.id) : null;
+      if (x && cmd && !occupati.has(x.id)) { if (x.sensibile) apriConferma(x.id, comandoTocco(x)); else esegui(x.id, comandoTocco(x)); return; }
+      if (det) apriDettagli(d.id);
     };
-    const main = h("button", { type: "button", class: "cs-t-main", "aria-label": descrizione(e), "aria-pressed": cmd ? (on ? "true" : "false") : null }, ico, testi);
+    const etichetta = e && cmd ? descrizione(e, d.nome) : nomeTipo + " " + d.nome + ", " + stato + ". Tocca per aprire.";
+    const main = h("button", { type: "button", class: "cs-t-main", "aria-label": etichetta, "aria-pressed": cmd ? (on ? "true" : "false") : null }, ico, testi);
     let tm = null, lungo = false;
     const ferma = () => { if (tm) { clearTimeout(tm); tm = null; } };
-    main.addEventListener("pointerdown", () => { lungo = false; ferma(); if (haDettagli) tm = setTimeout(() => { tm = null; lungo = true; apriDettagli(e.id); }, 500); });
+    main.addEventListener("pointerdown", () => { lungo = false; ferma(); if (det && cmd) tm = setTimeout(() => { tm = null; lungo = true; apriDettagli(d.id); }, 500); });
     ["pointerup", "pointercancel", "pointerleave"].forEach((n) => main.addEventListener(n, ferma));
     main.addEventListener("contextmenu", (ev) => { if (ev && ev.preventDefault) ev.preventDefault(); });
     main.addEventListener("click", () => { if (lungo) { lungo = false; return; } azione(); });
-    const freccia = haDettagli ? h("button", { type: "button", class: "cs-t-piu", "aria-label": "Dettagli di " + e.nome, text: "›", onclick: () => apriDettagli(e.id) }) : null;
+    const freccia = det ? h("button", { type: "button", class: "cs-t-piu", "aria-label": "Dettagli di " + d.nome, text: "›", onclick: () => apriDettagli(d.id) }) : null;
     return h("div", { class: cls }, fill, main, dot, freccia);
+  }
+  /* Tessera di un gruppo del «Sistema» (AdGuard, Telecamere, Sonos…): il tocco apre il foglio con tutti i suoi dispositivi. */
+  function tesseraGruppo(g) {
+    const stato = statoGruppo(g), on = attivoGruppo(g);
+    const main = h("button", { type: "button", class: "cs-t-main", "aria-label": "Gruppo " + g.nome + ", " + stato + ". Tocca per aprire.",
+      onclick: () => { espansi.clear(); if ((g.dispositivi || []).length === 1) espansi.add(g.dispositivi[0].id); foglio = { tipo: "gruppo", id: g.id }; disegnaFoglio(); } },
+    h("span", { class: "cs-t-ico" }, icona(iconaGruppo(g))), h("span", { class: "cs-t-testi" }, h("span", { class: "cs-nome", text: g.nome }), h("span", { class: "cs-stato", text: stato })));
+    return h("div", { class: "cs-tess cs-grp" + (on ? " on" : "") }, main, h("span", { class: "cs-t-piu cs-t-chev", "aria-hidden": "true", text: "›" }));
   }
 
   function render() {
     svuota(corpo);
-    const stanze = stanzeDati().filter((s) => (s.entita || []).length && (filtro === null || s.nome === filtro));
+    const stanze = stanzeDati().filter((s) => (dispDi(s).length || (s.libere || []).length) && (filtro === null || s.nome === filtro));
     for (const s of stanze) {
-      const md = misureDi(s), meta = metaStanza(s, md);
-      const disp = (s.entita || []).filter((e) => !soloLettura(e));
+      const meta = metaStanza(s), disp = dispDi(s), libere = s.libere || [];
       const testaS = h("div", { class: "cs-sez-testa" }, h("h2", { class: "cs-stanza", text: s.nome }),
         meta.testo ? h("span", { class: "cs-meta", role: "group", "aria-label": meta.aria, text: meta.testo }) : null,
-        md.libere.length ? h("button", { type: "button", class: "cs-sez-piu", "aria-label": "Misure di " + s.nome + " (" + md.libere.length + ")", text: "⋯", onclick: () => { foglio = { tipo: "misure", stanza: s.nome }; disegnaFoglio(); } }) : null);
+        libere.length ? h("button", { type: "button", class: "cs-sez-piu", "aria-label": "Misure di " + s.nome + " (" + libere.length + ")", text: "⋯", onclick: () => { foglio = { tipo: "misure", stanza: s.nome }; disegnaFoglio(); } }) : null);
       corpo.appendChild(h("section", { class: "cs-sez", "aria-label": s.nome }, testaS,
-        disp.length ? h("div", { class: "cs-griglia" }, ...disp.map((e) => tessera(e, md.perDisp.get(e.id)))) : null));
+        disp.length ? h("div", { class: "cs-griglia" }, ...disp.map(tessera)) : null));
+    }
+    const gr = gruppiDati().filter((g) => (g.dispositivi || []).length);
+    if (gr.length && (filtro === null || filtro === SISTEMA)) {
+      corpo.appendChild(h("section", { class: "cs-sez cs-sistema", "aria-label": "Sistema" },
+        h("div", { class: "cs-sez-testa" }, h("h2", { class: "cs-stanza", text: "Sistema" })),
+        h("div", { class: "cs-griglia" }, ...gr.map(tesseraGruppo))));
     }
     disegnaBarra(); disegnaFoglio();
   }
@@ -420,6 +521,69 @@ export function disegnaCasa(h, contenitore, call, opz) {
   const intestazioneF = (ico, on, nome, stato) => h("div", { class: "cs-f-testa" },
     h("span", { class: "cs-f-ico" + (on ? " on" : "") }, ico), h("div", { class: "cs-f-tt" }, h("div", { class: "cs-f-nome", text: nome }), stato ? h("div", { class: "cs-f-stato", text: stato }) : null), chiudi());
 
+  /* Interruttore secondario di un dispositivo: riga con etichetta e toggle (le entita' sensibili chiedono conferma). */
+  function rigaControllo(e) {
+    if (!commutabile(e)) return rigaDato(e, "", true);
+    const on = attiva(e);
+    const inp = h("input", { type: "checkbox", class: "cs-sw", "aria-label": e.nome + (e.sensibile ? " (richiede conferma)" : "") });
+    inp.checked = on;
+    inp.addEventListener("change", () => {
+      const cmd = inp.checked ? "accendi" : "spegni";
+      if (e.sensibile) { inp.checked = on; apriConferma(e.id, cmd); } else esegui(e.id, cmd);
+    });
+    return h("label", { class: "cs-ctl-riga" + (occupati.has(e.id) ? " occ" : "") }, h("span", { class: "cs-ctl-l", text: e.nome }), inp);
+  }
+
+  /* Corpo del foglio di un dispositivo (usato anche nelle righe espanse di un gruppo): controllo principale,
+     «Controlli» (interruttori), «Dati» (misure). Ritorna {nodi, primo}. */
+  function corpoD(d, nomeStanza) {
+    const p = d.principale, nodi = []; let primo = null;
+    if (p && !p.sensibile) {
+      const e = p, t = tipoDi(e), stato = testoStato(e), reg = regolazione(e), cmd = soloLettura(e) ? null : comandoTocco(e);
+      if (t === "tapparella" && reg) {
+        const lab = h("span", { class: "cs-f-val", text: stato });
+        const inp = h("input", { type: "range", class: "cs-range cs-range-grande", min: reg.min, max: reg.max, step: reg.passo, "aria-label": "Posizione " + d.nome });
+        inp.value = String(reg.valore); pintaRange(inp, reg);
+        inp.addEventListener("input", () => { const v = num(inp.value); if (v !== null) { lab.textContent = testoPosizione(e, v); pintaRange(inp, reg); } });
+        inp.addEventListener("change", () => { const v = num(inp.value); if (v !== null) esegui(e.id, "imposta", v); });   // si invia al rilascio, non a ogni pixel
+        const pre = (testo, aria, fn) => h("button", { type: "button", class: "cs-preset", text: testo, "aria-label": aria, onclick: fn });
+        nodi.push(h("div", { class: "cs-f-riga" }, h("span", { class: "cs-f-et", text: "Altezza" }), lab), inp,
+          h("div", { class: "cs-presets" }, pre("Chiusa", "Chiudi " + d.nome + " del tutto", () => esegui(e.id, "chiudi")), pre("50%", "Porta " + d.nome + " al 50%", () => esegui(e.id, "imposta", 50)), pre("Aperta", "Apri " + d.nome + " del tutto", () => esegui(e.id, "apri"))));
+        primo = inp;
+      } else if (t === "clima" && reg) {
+        const cur = () => (valStep.has(e.id) ? valStep.get(e.id) : reg.valore);
+        const val = h("span", { class: "cs-step-v", text: reg.testo(cur()) });
+        const cambia = (dl) => {
+          const nv = Math.min(reg.max, Math.max(reg.min, Math.round((cur() + dl) * 2) / 2));
+          valStep.set(e.id, nv); val.textContent = reg.testo(nv);
+          if (timerStep.has(e.id)) clearTimeout(timerStep.get(e.id));
+          timerStep.set(e.id, setTimeout(() => { timerStep.delete(e.id); const v = valStep.get(e.id); valStep.delete(e.id); if (v !== undefined) esegui(e.id, "imposta", v); }, 700));
+        };
+        const meno = h("button", { type: "button", class: "cs-preset cs-step-b", text: "−", "aria-label": "Diminuisci la temperatura di " + d.nome, onclick: () => cambia(-0.5) });
+        nodi.push(h("div", { class: "cs-f-riga" }, h("span", { class: "cs-f-et", text: "Temperatura impostata" })),
+          h("div", { class: "cs-step", role: "group", "aria-label": "Temperatura impostata " + d.nome }, meno, val, h("button", { type: "button", class: "cs-preset cs-step-b", text: "+", "aria-label": "Aumenta la temperatura di " + d.nome, onclick: () => cambia(0.5) })));
+        primo = meno;
+      } else if (reg) {
+        const lab = h("span", { class: "cs-f-val", text: reg.testo(reg.valore) });
+        const inp = h("input", { type: "range", class: "cs-range cs-range-grande", min: reg.min, max: reg.max, step: reg.passo, "aria-label": reg.etichetta + (t === "media" ? " di " + d.nome : "") });
+        inp.value = String(reg.valore); pintaRange(inp, reg);
+        inp.addEventListener("input", () => { const v = num(inp.value); if (v !== null) { lab.textContent = reg.testo(v); pintaRange(inp, reg); } });
+        inp.addEventListener("change", () => { const v = num(inp.value); if (v !== null) esegui(e.id, "imposta", v); });
+        nodi.push(h("div", { class: "cs-f-riga" }, h("span", { class: "cs-f-et", text: reg.etichetta }), lab), inp);
+        primo = inp;
+      }
+      if (cmd && t !== "tapparella") {
+        const et = (ETICHETTA_FOGLIO[t] && ETICHETTA_FOGLIO[t][cmd]) || ETICHETTE_CMD[cmd];
+        nodi.push(h("button", { type: "button", class: "cs-btn sec", text: et, "aria-label": et + " " + d.nome, onclick: () => esegui(e.id, cmd) }));
+      }
+    }
+    const cs = d.controlli || [];
+    if (cs.length) nodi.push(h("div", { class: "cs-f-sez", text: "Controlli" }), h("div", { class: "cs-ctl-lista", role: "group", "aria-label": "Controlli di " + d.nome }, ...cs.map(rigaControllo)));
+    const ms = d.misure || [];
+    if (ms.length) nodi.push(h("div", { class: "cs-f-sez", text: "Dati" }), h("div", { class: "cs-dati-lista", role: "group", "aria-label": "Misure di " + d.nome }, ...ms.map((m) => rigaDato(m, nomeStanza || "", true))));
+    return { nodi, primo };
+  }
+
   function disegnaFoglio() {
     svuota(livello);
     if (!foglio) return;
@@ -427,58 +591,38 @@ export function disegnaCasa(h, contenitore, call, opz) {
     if (foglio.tipo === "menu") { disegnaFoglioMenu(); return; }
     if (foglio.tipo === "misure") { disegnaFoglioMisure(); return; }
     if (foglio.tipo === "vista") { disegnaFoglioVista(); return; }
-    const e = trova(foglio.id); if (!e) { foglio = null; return; }
-    const t = tipoDi(e), on = attiva(e), stato = testoStato(e);
-    const testa = intestazioneF(icona(t), on, e.nome, stato);
+    if (foglio.tipo === "gruppo") { disegnaFoglioGruppo(); return; }
     if (foglio.tipo === "conferma") {
-      const cmd = foglio.cmd;
+      const e = trova(foglio.id); if (!e) { foglio = null; return; }
+      const t = tipoDi(e), cmd = foglio.cmd;
+      const testa = intestazioneF(icona(t), attiva(e), e.nome, testoStato(e));
       const ok = h("button", { type: "button", class: "cs-btn", text: "Conferma", "aria-label": "Conferma: " + ETICHETTE_CMD[cmd].toLowerCase() + " " + e.nome, onclick: () => { chiudiFoglio(); esegui(e.id, cmd, undefined, true); } });
       montaFoglio([testa, h("p", { class: "cs-f-testo", text: "Vuoi " + VERBI[cmd] + " «" + e.nome + "»? È un’azione che richiede conferma." }), ok, h("button", { type: "button", class: "cs-btn sec", text: "Annulla", onclick: chiudiFoglio })], e.nome, ok);
       return;
     }
-    const reg = regolazione(e), cmd = comandoTocco(e), corpoF = [testa];
-    let primo = null;
-    if (t === "tapparella" && reg) {
-      const lab = h("span", { class: "cs-f-val", text: stato });
-      const inp = h("input", { type: "range", class: "cs-range cs-range-grande", min: reg.min, max: reg.max, step: reg.passo, "aria-label": "Posizione " + e.nome });
-      inp.value = String(reg.valore); pintaRange(inp, reg);
-      inp.addEventListener("input", () => { const v = num(inp.value); if (v !== null) { lab.textContent = testoPosizione(e, v); pintaRange(inp, reg); } });
-      inp.addEventListener("change", () => { const v = num(inp.value); if (v !== null) esegui(e.id, "imposta", v); });   // si invia al rilascio, non a ogni pixel
-      const pre = (testo, aria, fn) => h("button", { type: "button", class: "cs-preset", text: testo, "aria-label": aria, onclick: fn });
-      corpoF.push(h("div", { class: "cs-f-riga" }, h("span", { class: "cs-f-et", text: "Altezza" }), lab), inp,
-        h("div", { class: "cs-presets" }, pre("Chiusa", "Chiudi " + e.nome + " del tutto", () => esegui(e.id, "chiudi")), pre("50%", "Porta " + e.nome + " al 50%", () => esegui(e.id, "imposta", 50)), pre("Aperta", "Apri " + e.nome + " del tutto", () => esegui(e.id, "apri"))));
-      primo = inp;
-    } else if (t === "clima" && reg) {
-      const cur = () => (valStep.has(e.id) ? valStep.get(e.id) : reg.valore);
-      const val = h("span", { class: "cs-step-v", text: reg.testo(cur()) });
-      const cambia = (d) => {
-        const nv = Math.min(reg.max, Math.max(reg.min, Math.round((cur() + d) * 2) / 2));
-        valStep.set(e.id, nv); val.textContent = reg.testo(nv);
-        if (timerStep.has(e.id)) clearTimeout(timerStep.get(e.id));
-        timerStep.set(e.id, setTimeout(() => { timerStep.delete(e.id); const v = valStep.get(e.id); valStep.delete(e.id); if (v !== undefined) esegui(e.id, "imposta", v); }, 700));
-      };
-      const meno = h("button", { type: "button", class: "cs-preset cs-step-b", text: "−", "aria-label": "Diminuisci la temperatura di " + e.nome, onclick: () => cambia(-0.5) });
-      corpoF.push(h("div", { class: "cs-f-riga" }, h("span", { class: "cs-f-et", text: "Temperatura impostata" })),
-        h("div", { class: "cs-step", role: "group", "aria-label": "Temperatura impostata " + e.nome }, meno, val, h("button", { type: "button", class: "cs-preset cs-step-b", text: "+", "aria-label": "Aumenta la temperatura di " + e.nome, onclick: () => cambia(0.5) })));
-      primo = meno;
-    } else if (reg) {
-      const lab = h("span", { class: "cs-f-val", text: reg.testo(reg.valore) });
-      const inp = h("input", { type: "range", class: "cs-range cs-range-grande", min: reg.min, max: reg.max, step: reg.passo, "aria-label": reg.etichetta });
-      inp.value = String(reg.valore); pintaRange(inp, reg);
-      inp.addEventListener("input", () => { const v = num(inp.value); if (v !== null) { lab.textContent = reg.testo(v); pintaRange(inp, reg); } });
-      inp.addEventListener("change", () => { const v = num(inp.value); if (v !== null) esegui(e.id, "imposta", v); });
-      corpoF.push(h("div", { class: "cs-f-riga" }, h("span", { class: "cs-f-et", text: reg.etichetta }), lab), inp);
-      primo = inp;
-    }
-    if (cmd && t !== "tapparella") {
-      const et = (ETICHETTA_FOGLIO[t] && ETICHETTA_FOGLIO[t][cmd]) || ETICHETTE_CMD[cmd];
-      corpoF.push(h("button", { type: "button", class: "cs-btn sec", text: et, "aria-label": et + " " + e.nome, onclick: () => esegui(e.id, cmd) }));
-    }
-    const s = stanzaDi(e.id), misure = s ? (misureDi(s).perDisp.get(e.id) || []) : [];
-    if (misure.length) corpoF.push(h("div", { class: "cs-dati-lista", role: "group", "aria-label": "Misure di " + e.nome }, ...misure.map((m) => rigaDato(m, s.nome, true))));
-    corpoF.push(h("button", { type: "button", class: "cs-btn sec", text: "Nascondi da Casa", "aria-label": "Nascondi " + e.nome + " da Casa",
-      onclick: async () => { chiudiFoglio(); await impostaVista(e.id, false); } }));
-    montaFoglio(corpoF, e.nome, primo);
+    const d = trovaD(foglio.id); if (!d) { foglio = null; return; }
+    const s = stanzaDiD(d.id), c = corpoD(d, s ? s.nome : "");
+    const on = attivoD(d);
+    const corpoF = [intestazioneF(icona(iconaDi(d)), on, d.nome, statoD(d)), ...c.nodi];
+    corpoF.push(h("button", { type: "button", class: "cs-btn sec", text: "Nascondi da Casa", "aria-label": "Nascondi " + d.nome + " da Casa",
+      onclick: async () => { chiudiFoglio(); await impostaVista(d.id, false); } }));
+    montaFoglio(corpoF, d.nome, c.primo);
+  }
+
+  /* Foglio di un gruppo del «Sistema»: tutti i suoi dispositivi, ciascuno una riga espandibile con i propri controlli. */
+  function disegnaFoglioGruppo() {
+    const g = gruppiDati().find((x) => x.id === foglio.id); if (!g) { foglio = null; return; }
+    const unico = (g.dispositivi || []).length === 1;
+    const ordinati = (g.dispositivi || []).slice().sort((a, b) => (attivoD(b) ? 1 : 0) - (attivoD(a) ? 1 : 0));
+    const righe = ordinati.map((d) => {
+      if (unico) return h("div", { class: "cs-gr-corpo" }, ...corpoD(d, g.nome).nodi);
+      const aperto = espansi.has(d.id);
+      const testaR = h("button", { type: "button", class: "cs-gr-testa", "aria-expanded": aperto ? "true" : "false", "aria-label": d.nome + ", " + statoD(d) + (aperto ? ". Chiudi i dettagli" : ". Apri i dettagli"),
+        onclick: () => { if (espansi.has(d.id)) espansi.delete(d.id); else espansi.add(d.id); disegnaFoglio(); } },
+      h("span", { class: "cs-gr-n", text: d.nome }), h("span", { class: "cs-gr-s", text: statoD(d) }), h("span", { class: "cs-gr-c", "aria-hidden": "true", text: aperto ? "⌃" : "⌄" }));
+      return h("div", { class: "cs-gr-riga" + (aperto ? " aperto" : "") }, testaR, aperto ? h("div", { class: "cs-gr-corpo" }, ...corpoD(d, g.nome).nodi) : null);
+    });
+    montaFoglio([intestazioneF(icona(iconaGruppo(g)), attivoGruppo(g), g.nome, statoGruppo(g)), h("div", { class: "cs-gr-lista" }, ...righe)], g.nome, null);
   }
 
   /* Vista: cosa si vede in Casa. Le nascoste restano attive per notifiche e controlli; qui l'utente sceglie. */
@@ -508,12 +652,11 @@ export function disegnaCasa(h, contenitore, call, opz) {
         inp.disabled = true;
         const ok = await impostaVista(n.id, inp.checked);
         if (!ok) { inp.checked = !inp.checked; inp.disabled = false; return; }
-        if (foglio && foglio.tipo === "vista") disegnaFoglioVistaDi();
+        if (foglio && foglio.tipo === "vista") disegnaFoglio();
       });
       lista.appendChild(h("label", { class: "cs-vista-riga" }, h("span", { class: "cs-d-l", text: n.nome + (n.stanza ? " · " + n.stanza : "") }), h("span", { class: "cs-d-v" }, h("span", { text: "Mostra in Casa" }), inp)));
     }
   }
-  function disegnaFoglioVistaDi() { disegnaFoglio(); }
 
   function disegnaFoglioMenu() {
     const voci = [["luce", "spegni", "Spegni tutte le luci"], ["tapparella", "chiudi", "Chiudi tutte le tapparelle"]];
@@ -529,9 +672,8 @@ export function disegnaCasa(h, contenitore, call, opz) {
 
   function disegnaFoglioMisure() {
     const s = stanzeDati().find((x) => x.nome === foglio.stanza); if (!s) { foglio = null; return; }
-    const md = misureDi(s);
     montaFoglio([h("div", { class: "cs-f-testa" }, h("div", { class: "cs-f-tt" }, h("div", { class: "cs-f-nome", text: "Misure · " + s.nome })), chiudi()),
-      h("div", { class: "cs-dati-lista", role: "group", "aria-label": "Misure di " + s.nome }, ...md.libere.map((m) => rigaDato(m, s.nome, false)))], "Misure di " + s.nome, null);
+      h("div", { class: "cs-dati-lista", role: "group", "aria-label": "Misure di " + s.nome }, ...(s.libere || []).map((m) => rigaDato(m, s.nome, false)))], "Misure di " + s.nome, null);
   }
 
   function disegnaFoglioMassa() {
@@ -549,10 +691,11 @@ export function disegnaCasa(h, contenitore, call, opz) {
     if (!dati) { svuota(corpo); corpo.appendChild(h("p", { class: "cs-msg", role: "status", text: "Caricamento…" })); }
     try {
       const r = await call("casa_home");
-      dati = r && typeof r === "object" ? r : { vuota: true, stanze: [] };
-      NOTTE = vero(dati.notte);
-      if (!Array.isArray(dati.stanze)) dati.stanze = [];
-      if (opz.salvaCopia && !dati.vuota) { try { opz.salvaCopia(dati); } catch (e) { /* ignora */ } }
+      const nuovo = r && typeof r === "object" ? r : { vuota: true, stanze: [] };
+      NOTTE = vero(nuovo.notte);
+      if (!Array.isArray(nuovo.stanze)) nuovo.stanze = [];
+      if (opz.salvaCopia && !nuovo.vuota) { try { opz.salvaCopia(nuovo); } catch (e) { /* ignora */ } }   // prima di normalizzare: la copia resta leggera
+      dati = normalizza(nuovo);
     } catch (err) {
       if (!dati) {
         svuota(corpo);
@@ -562,12 +705,12 @@ export function disegnaCasa(h, contenitore, call, opz) {
       } else mostraErrore("Aggiornamento non riuscito.");
       return;
     }
-    if (dati.vuota || !dati.stanze.some((s) => (s.entita || []).length)) { vuoto(); return; }
+    if (dati.vuota || !haContenuto(dati)) { vuoto(); return; }
     costruisciNav(); render();
   }
   /* ultimo stato noto (da una copia locale recente): si vede subito, poi ricarica() porta quello fresco */
-  if (opz.copia && typeof opz.copia === "object" && Array.isArray(opz.copia.stanze) && opz.copia.stanze.some((s) => (s.entita || []).length)) {
-    dati = opz.copia; costruisciNav(); render();
+  if (opz.copia && typeof opz.copia === "object" && Array.isArray(opz.copia.stanze) && haContenuto(opz.copia)) {
+    dati = normalizza(opz.copia); costruisciNav(); render();
   }
   ricarica();
   caricaGuarda();
@@ -662,4 +805,17 @@ export const CSS_CASA = `
 .cs-d-l{color:var(--sub)}
 .cs-d-v{font-weight:600;color:var(--text)}
 .cs-dato.att .cs-d-v{color:var(--warn-fg)}
+.cs-f-sez{margin:16px 0 2px;font-size:calc(13px * var(--ts,1));font-weight:700;color:var(--sub);text-transform:uppercase;letter-spacing:.04em}
+.cs-ctl-lista{border-top:.5px solid var(--sep)}
+.cs-ctl-riga{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:48px;padding:6px 2px;border-bottom:.5px solid var(--sep);font-size:calc(15px * var(--ts,1))}
+.cs-ctl-riga.occ{opacity:.6}.cs-ctl-l{flex:1;min-width:0}
+.cs-sw{flex:0 0 auto;width:44px;height:26px;margin:0;accent-color:var(--accent)}
+.cs-gr-lista{border-top:.5px solid var(--sep)}
+.cs-gr-riga{border-bottom:.5px solid var(--sep)}
+.cs-gr-testa{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:0 2px;border:0;background:transparent;color:var(--text);font:inherit;font-size:calc(15px * var(--ts,1));text-align:left}
+.cs-gr-n{flex:1;min-width:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cs-gr-s{flex:0 0 auto;color:var(--sub);font-size:calc(13px * var(--ts,1))}
+.cs-gr-c{flex:0 0 auto;color:var(--sub);width:20px;text-align:center}
+.cs-gr-corpo{padding:0 2px 12px}
+.cs-grp .cs-t-chev{pointer-events:none;display:flex;align-items:center;justify-content:center}
 `;
