@@ -57,7 +57,10 @@ export const CSS = `
 /* barra più in basso: appoggiata al bordo sicuro, più spazio ai contenuti sopra */
 @media (max-width:899px){
 /* pillola flottante sopra i contenuti: nessuno sfondo sotto, i contenuti scorrono fino al bordo */
-.app>.tabbar,:host([data-pwa]) .app>.tabbar{position:absolute;left:0;right:0;top:var(--app-h,100%);bottom:auto;transform:translateY(calc(-100% - var(--barra-giu)));margin:0 auto;z-index:30}}
+.app>.tabbar,:host([data-pwa]) .app>.tabbar{position:absolute;left:0;right:0;top:var(--app-h,100%);bottom:auto;transform:translateY(calc(-100% - var(--barra-giu)));margin:0 auto;z-index:8}
+/* barre d'azione e avvisi sopra la pillola, non sotto; fogli e conferme (z-index ≥10) coprono la pillola */
+.app .selbar,.app .abar{bottom:calc(var(--fondo-barra) - 28px)}
+.toast{bottom:calc(var(--fondo-barra) + 4px)}}
 .abar button{font-size:calc(11px * var(--ts,1))}
 /* blocchi a scomparsa (Strumenti, Altro da decidere): stessa scheda delle liste */
 .page>.blocco>.blocco-h{background:var(--card);border-radius:var(--r-card);padding:var(--sp-2) var(--sp-4)}
