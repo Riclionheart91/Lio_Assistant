@@ -144,14 +144,15 @@ export function disegnaCasa(h, contenitore, call, opz) {
   const trova = (id) => { for (const s of (dati && dati.stanze) || []) for (const e of s.entita || []) if (e.id === id) return e; return null; };
 
   const radice = h("div", { class: "cs" });
-  const testa = h("div", { class: "cs-testa" }, h("h1", { class: "cs-titolo", text: "Casa" }));
+  // dentro il pannello il titolo lo disegna l'intestazione standard (opz.senzaTitolo); da solo il modulo mostra il suo
+  const testa = opz.senzaTitolo ? null : h("div", { class: "cs-testa" }, h("h1", { class: "cs-titolo", text: "Casa" }));
   const avviso = h("div", { class: "cs-err", role: "alert", hidden: true });
   const guardaBox = h("div", { class: "cs-guarda" });
   const navBox = h("div", { class: "cs-segwrap" });
   const corpo = h("div", { class: "cs-corpo" });
   const livello = h("div", { class: "cs-livello" });
   svuota(contenitore);
-  [testa, avviso, guardaBox, navBox, corpo, livello].forEach((n) => radice.appendChild(n));
+  [testa, avviso, guardaBox, navBox, corpo, livello].forEach((n) => { if (n) radice.appendChild(n); });
   contenitore.appendChild(radice);
 
   function mostraErrore(m) { errore = m || ""; avviso.hidden = !errore; avviso.textContent = errore; }

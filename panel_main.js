@@ -258,7 +258,7 @@ h2{margin:0;font-size:calc(17px * var(--ts,1));font-weight:700}
 .row .ss{font-size:calc(13px * var(--ts,1));line-height:18px;color:var(--sub);white-space:normal;overflow-wrap:anywhere}
 .emo{flex:none;width:28px;text-align:center;font-size:calc(20px * var(--ts,1));line-height:1}
 .row.rimbalzo{box-shadow:inset 4px 0 0 var(--danger-fg)}
-.selc{flex:none;width:24px;height:24px;border-radius:50%;border:2px solid var(--muted,#8e8e93);display:inline-flex;align-items:center;justify-content:center;font-size:calc(15px * var(--ts,1));line-height:1;color:transparent;margin-right:10px}
+.selc{flex:none;width:24px;height:24px;border-radius:50%;border:2px solid var(--muted,#8e8e93);display:inline-flex;align-items:center;justify-content:center;font-size:calc(15px * var(--ts,1));line-height:1;color:transparent}
 .row[aria-checked=true] .selc{background:var(--accent,#007AFF);border-color:var(--accent,#007AFF);color:#fff}
 .tabella{background:var(--card);border-radius:12px;padding:4px 14px;font-variant-numeric:tabular-nums}
 .trow{display:grid;grid-template-columns:minmax(0,1.7fr) 1fr 1fr 1fr;gap:6px;align-items:center;min-height:44px;border-bottom:.5px solid var(--sep);font-size:calc(14px * var(--ts,1))}
@@ -1246,14 +1246,15 @@ class AssistentePanel extends HTMLElement {
   _apriImpostazioni() { this._showSettings = true; this._showRegistro = false; this._impSez = null; this._detailId = null; this._go(this._tab); }
 
   /* -- pezzi comuni ----------------------------------------------------- */
-  _head(eyebrow, titolo, conImpostazioni) {
+  _head(eyebrow, titolo, conImpostazioni, extra) {
     const imp = conImpostazioni ? h("button", { class: "icon-btn", "aria-label": "Impostazioni", onclick: () => this._apriImpostazioni() }, icon("impostazioni", 22)) : null;
     // unico ingresso della chat: da li' si scrive, si parla (microfono) e con "+" si fotografa un documento o si appunta
     const chat = conImpostazioni ? h("button", { class: "icon-btn", "aria-label": "Chiedi a Lio: scrivi o parla", onclick: () => this._apriChiedi() }, icon("chat", 22)) : null;
-    const bottoni = [chat, imp].filter(Boolean);
+    // intestazione standard: titolo a sinistra, al massimo due azioni a destra (schermate principali: chat e impostazioni; sottoschermate: una sola azione di testo)
+    const bottoni = [extra, chat, imp].filter(Boolean);
     return h("header", { class: "head" },
       h("div", { class: "t" }, eyebrow ? h("div", { class: "eyebrow", text: eyebrow }) : null, h("h1", { text: titolo })),
-      bottoni.length > 1 ? h("div", { style: "display:flex;gap:8px" }, ...bottoni) : (bottoni[0] || null));
+      bottoni.length ? h("div", { class: "head-azioni" }, ...bottoni) : null);
   }
 
   _spinner() { return h("div", { class: "spin", role: "status", "aria-label": "Caricamento" }, h("i")); }
@@ -1598,6 +1599,7 @@ class AssistentePanel extends HTMLElement {
     const box = h("div", { class: "page" });
     this._content.appendChild(box);
     const corpo = h("div", { class: "casa-corpo" });
+    box.appendChild(this._head(null, "Casa", true));
     box.appendChild(corpo);
     const gen = this._gen;
     const nonDisp = () => { if (gen === this._gen) { clear(corpo); corpo.appendChild(this._msg("La schermata Casa non è disponibile.", true)); } };
@@ -1608,7 +1610,7 @@ class AssistentePanel extends HTMLElement {
       const c = this._copieOra();
       const k = c ? c.leggi("casa_home", {}) : null;
       return EXTRA.apriCasa(h, corpo, (cmd, a) => this.call(cmd, a), {
-        copia: k ? k.dati : null,
+        copia: k ? k.dati : null, senzaTitolo: true,
         salvaCopia: (d) => { if (c) c.salva("casa_home", {}, d); },
         approva: async (v, cmd, btn, dopo) => { const m = await caricaCentro(this); const call = (x, y) => this.call(x, y); if (m && m.approvaProposta) m.approvaProposta(this, call, v, cmd, btn, dopo); else { try { await call(cmd, { id: v.id, conferma: true }); } catch (e) { this._toast("Non riesco adesso."); } dopo(); } },
         ignora: async (v, cmd, btn, dopo) => { const m = await caricaCentro(this); const call = (x, y) => this.call(x, y); if (m && m.ignoraProposta) m.ignoraProposta(this, call, v, cmd.replace("approva", "rifiuta"), btn, dopo); else { try { await call(cmd, { id: v.id, conferma: true }); } catch (e) { this._toast("Non riesco adesso."); } dopo(); } },
@@ -2025,7 +2027,7 @@ class AssistentePanel extends HTMLElement {
     const incorporata = !!dest;
     dest = dest || this._content;
     const page = h("div", { class: "page posta" });
-    const lista = h("div");
+    const lista = h("div", { class: "posta-lista" });
     const filtri = [["vedere", "Da vedere"], ["leggere", "Da leggere"], ["scartare", "Da scartare"],
       ["salvare", "Da salvare"], ["chiuse", "Chiuse"], ["tutte", "Tutte"]];
     const PRINC = ["vedere", "leggere", "scartare"];
@@ -2040,21 +2042,21 @@ class AssistentePanel extends HTMLElement {
           onclick: () => { this._filtro = id; disegnaSeg(); carica(); } }, nome));
       }
       seg.appendChild(h("button", { class: "pill", "aria-expanded": altre ? "true" : "false", onclick: () => { altre = !altre; disegnaSeg(); } }, altre ? "Meno" : "Altre"));
-      seg.appendChild(bSel);
     };
     const sel = new Set();
     let modo = false;
     const barra = h("div", { class: "selbar", role: "toolbar", "aria-label": "Azioni sulle mail selezionate" });
     barra.hidden = true;
     let visibili = [];
-    const bSel = h("button", { class: "pill", "aria-pressed": "false" }, "Seleziona");
+    const bSel = h("button", { class: "link", "aria-pressed": "false" }, "Seleziona");
     const aggiornaBarra = () => {
       clear(barra);
       barra.hidden = !modo;
+      page.className = "page posta" + (modo ? " con-selbar" : "");   // con la barra fissa in fondo la pagina non lascia il vuoto della barra schede
       bSel.setAttribute("aria-pressed", modo ? "true" : "false");
       bSel.textContent = modo ? "Fine" : "Seleziona";
       if (!modo) return;
-      const tutte = h("button", { class: "btn" }, sel.size === visibili.length && visibili.length ? "Nessuna" : "Tutte");
+      const tutte = h("button", { class: "link" }, sel.size === visibili.length && visibili.length ? "Nessuna" : "Tutte");
       tutte.addEventListener("click", () => {
         if (sel.size === visibili.length) sel.clear(); else visibili.forEach((x) => sel.add(x.key));
         segnaSelezione(); aggiornaBarra();
@@ -2076,8 +2078,10 @@ class AssistentePanel extends HTMLElement {
       const dopoSel = () => { sel.clear(); modo = false; aggiornaBarra(); carica(); };
       arch.addEventListener("click", () => { const k = visibili.filter((x) => sel.has(x.key)).map((x) => x.key); if (k.length) this._archivia(arch, k, dopoSel); });
       noi.addEventListener("click", () => { const k = visibili.filter((x) => sel.has(x.key)).map((x) => x.key); if (k.length) this._nonInteressa(noi, k, dopoSel); });
-      barra.appendChild(h("span", { class: "n", "aria-live": "polite", text: sel.size ? sel.size + (sel.size === 1 ? " selezionata" : " selezionate") : "Tocca le mail da gestire" }));
-      barra.appendChild(tutte); barra.appendChild(arch); barra.appendChild(noi); barra.appendChild(cest);
+      // barra azioni standard: sopra, quante sono scelte e "Tutte"; sotto, le tre azioni (la distruttiva e' l'ultima)
+      barra.appendChild(h("div", { class: "selbar-info" },
+        h("span", { class: "n", "aria-live": "polite", text: sel.size ? sel.size + (sel.size === 1 ? " selezionata" : " selezionate") : "Tocca le mail da gestire" }), tutte));
+      barra.appendChild(h("div", { class: "btn-row" }, arch, noi, cest));
     };
     const segnaSelezione = () => {
       for (const r of lista.querySelectorAll ? lista.querySelectorAll(".row[data-key]") : []) {
@@ -2168,11 +2172,12 @@ class AssistentePanel extends HTMLElement {
       timer = setTimeout(() => { this._q = cerca.value.trim(); carica(); }, 300);
     });
     disegnaSeg();
+    // intestazione standard: sottoschermata = indietro, titolo e una sola azione (Seleziona/Fine); in colonna larga e' la scheda Posta e "Seleziona" sta accanto al riepilogo
     if (!incorporata) page.appendChild(h("button", { class: "back", "aria-label": "Torna a Posta", onclick: () => { this._postaElenco = false; this._go("posta"); } }, icon("indietro", 22), "Posta"));
-    page.appendChild(this._head(null, incorporata ? "Posta" : "Tutte le mail", true));
+    page.appendChild(this._head(null, incorporata ? "Posta" : "Tutte le mail", incorporata, incorporata ? null : bSel));
     page.appendChild(conX(cerca));
     page.appendChild(seg);
-    page.appendChild(riepilogo);
+    page.appendChild(incorporata ? h("div", { class: "riepilogo-riga" }, riepilogo, bSel) : riepilogo);
     page.appendChild(lista);
     page.appendChild(barra);
     dest.appendChild(page);
@@ -2535,7 +2540,7 @@ class AssistentePanel extends HTMLElement {
       }, (e) => { clear(prop); prop.appendChild(this._msg(e.message, true)); });
     });
     const trova = h("div", { class: "sec" });
-    const q = h("input", { class: "search", type: "search", placeholder: "Cerca spese (es. Esselunga) e cambia categoria", "aria-label": "Cerca spese da ricategorizzare", inputmode: "search", enterkeyhint: "search", autocapitalize: "off", autocorrect: "off", spellcheck: "false" });
+    const q = h("input", { class: "search", type: "search", placeholder: "Cerca spese (es. Esselunga)", "aria-label": "Cerca spese da ricategorizzare", inputmode: "search", enterkeyhint: "search", autocapitalize: "off", autocorrect: "off", spellcheck: "false" });
     const esito = h("div");
     const disegnaTrovate = (r) => {
       clear(esito);
@@ -3902,7 +3907,7 @@ class AssistentePanel extends HTMLElement {
     const box = h("div", { class: "page" });
     this._content.appendChild(box);
     box.appendChild(h("button", { class: "back", "aria-label": "Torna a Oggi", onclick: () => this._go("oggi") }, icon("indietro", 22), "Oggi"));
-    box.appendChild(this._head(null, "Agenda", true));
+    box.appendChild(this._head(null, "Agenda", false));
     const corpo = h("div");
     box.appendChild(corpo);
     this._carica(corpo, () => this._datiAgenda(), (d, b) => this._disegnaAgenda(d, b));

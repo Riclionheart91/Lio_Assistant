@@ -52,9 +52,6 @@ export const CSS = `
 .btn.danger{background:var(--danger-bg);color:var(--danger-fg)}
 /* barre fisse: restano dentro l'area che scorre */
 .abar{box-shadow:var(--ombra)}
-.selbar{bottom:0;background:var(--bg);padding:var(--sp-3) 0;border-top:.5px solid var(--sep)}
-.selbar .n{flex:1 1 100%}
-.selbar .btn{flex:1 1 auto}
 .tabbar{box-shadow:var(--ombra)}
 .abar button{font-size:calc(11px * var(--ts,1))}
 /* blocchi a scomparsa (Strumenti, Altro da decidere): stessa scheda delle liste */
@@ -68,4 +65,62 @@ export const CSS = `
 .msg:not(.err){background:var(--card);border-radius:var(--r-card)}
 .sheet .msg:not(.err){background:transparent}
 .spin{padding:var(--sp-6)}
+/* ===== UN SOLO PATTERN per tutte le schermate (uniformita') =====
+   intestazione: indietro (.back) sopra, titolo a sinistra, al massimo 2 azioni a destra (.head-azioni) da 44px
+   ricerca: .campox/.search · filtri: .seg (griglia, mai troncata) · elenco: .list/.row · barra di selezione: .selbar fissa in fondo
+   pulsanti: .btn (plain) / .btn.primary / .btn.danger · stati: .spin / .msg / .msg.err
+   I selettori partono da .app (o .page) per prevalere sugli stili che i moduli caricano dopo. */
+.app .scroll{padding-bottom:0}
+.head-azioni{display:flex;align-items:center;justify-content:flex-end;gap:var(--sp-1);flex:none}
+.head-azioni .icon-btn,.head-azioni .link{min-width:var(--tap);min-height:var(--tap)}
+.head-azioni .link{padding:0 var(--sp-2);white-space:nowrap;font-size:calc(17px * var(--ts,1));font-weight:600}
+.riepilogo-riga{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3)}
+.riepilogo-riga .kv{flex:1 1 0;min-width:0}
+.riepilogo-riga .link{flex:none;white-space:nowrap}
+/* ricerca */
+.app .search,.app .campox .search{min-height:var(--tap);border-radius:var(--r-ctl);background:var(--card);font-size:max(16px,calc(16px * var(--ts,1)))}
+/* pulsanti: stessa altezza, stesso raggio, stessi colori ovunque */
+.app .btn,.app .row .btn,.app .drow .btn,.app .sheet .btn,.app .cs-btn{min-height:var(--tap);border-radius:var(--r-ctl);padding:0 var(--sp-4);font-size:calc(15px * var(--ts,1));font-weight:600;line-height:20px}
+.app .btn,.app .btn.plain{background:var(--field);color:var(--accent);border:0}
+.app .btn.primary,.app .cs-btn{background:var(--accent);color:var(--on-accent)}
+.app .btn.danger{background:var(--danger-bg);color:var(--danger-fg)}
+.app .cs-btn.sec,.app .cs-btn-sec{background:var(--field);color:var(--accent)}
+.app .btn[disabled]{opacity:.4}
+.app .btn-row>.btn{flex:1 1 0;white-space:normal;text-align:center}
+.app .btn-row>.btn.danger:not(:first-child){margin-inline-start:0}
+/* filtri a segmenti: griglia a colonne uguali, le etichette vanno a capo invece di tagliarsi, voce attiva piena */
+.app .page .seg{display:grid;grid-template-columns:repeat(auto-fit,minmax(calc(80px * var(--ts,1)),1fr));gap:2px;padding:2px;border-radius:10px;background:var(--field);overflow:visible;align-self:stretch;max-width:100%}
+.app .page .seg .pill{flex:none;min-width:0;min-height:var(--tap);padding:var(--sp-1) var(--sp-2);border-radius:8px;background:transparent;color:var(--text);font-size:calc(14px * var(--ts,1));font-weight:500;line-height:1.15;white-space:normal;overflow:visible;text-overflow:clip;text-align:center;box-shadow:none;overflow-wrap:normal;word-break:normal}
+.app .page .seg .pill[aria-pressed="true"]{background:var(--accent);color:var(--on-accent);font-weight:600;box-shadow:none}
+/* elenco: gli angoli seguono la scheda anche quando la riga non e' una .row (interruttori, campi) */
+.app .list>:first-child{border-top-left-radius:var(--r-card);border-top-right-radius:var(--r-card)}
+.app .list>:last-child{border-bottom-left-radius:var(--r-card);border-bottom-right-radius:var(--r-card);border-bottom:0}
+.app .list>.sw-row{border-bottom:.5px solid var(--sep);padding:var(--sp-2) var(--sp-4)}
+.app .list>.sw-row:last-child{border-bottom:0}
+.app .row[aria-checked="true"]{background:var(--tint-bg)}
+.app .row .selc{margin:0}
+/* barra azioni di selezione: fissa in fondo all'area che scorre (subito sopra la barra schede), larga quanto lo schermo; la pagina non lascia altro vuoto */
+.app .selbar{position:sticky;bottom:0;z-index:5;display:flex;flex-direction:column;align-items:stretch;gap:var(--sp-2);width:calc(100% + 2 * var(--sp-4));max-width:none;margin:0 calc(-1 * var(--sp-4));padding:var(--sp-2) var(--sp-4) var(--sp-3);background:var(--card);border-top:.5px solid var(--sep);box-shadow:none}
+.app .selbar[hidden]{display:none}
+.app .selbar-info{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3);min-height:var(--tap)}
+.app .selbar .n{flex:1 1 0;min-width:0;font-size:calc(15px * var(--ts,1));font-weight:600}
+.app .selbar .link{flex:none;white-space:nowrap;font-weight:600}
+.app .selbar .btn-row{padding:0;gap:var(--sp-2);flex-wrap:wrap}
+.app .selbar .btn-row>.btn{flex:1 1 calc(96px * var(--ts,1));padding:0 var(--sp-2);overflow-wrap:normal;word-break:normal}
+.app .page.con-selbar{padding-bottom:0}
+.app .page.con-selbar .posta-lista{padding-bottom:var(--sp-3)}
+/* stati: caricamento, vuoto ed errore uguali in tutte le schermate e nei moduli */
+.app .msg,.app .cl-vuoto,.app .cs-msg,.app .cs-vuoto{background:var(--card);border-radius:var(--r-card);color:var(--sub);text-align:center}
+.app .sheet .msg:not(.err){background:transparent}
+.app .msg.err,.app .cs-err{background:var(--danger-bg);color:var(--danger-fg);border-radius:var(--r-card);font-weight:500}
+.app .cl-lista,.app .cl-card,.app .ct-card,.app .rg-card{border-radius:var(--r-card)}
+/* blocchi a scomparsa (Strumenti, ...): la scheda e' solo l'intestazione, il contenuto sta allineato alle altre liste */
+.app .page>.blocco,.app .page>.blocco>.blocco-c{padding:0;background:transparent}
+/* Casa: stesso margine laterale delle altre schermate e selettore stanze come i filtri */
+.app .casa-corpo .cs{padding:0 0 var(--sp-6)}
+.app .casa-corpo .cs-segwrap{margin:var(--sp-1) 0 var(--sp-2);padding:var(--sp-1) 0}
+.app .cs-segwrap{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent)}
+.app .cs-seg{height:var(--tap);border-radius:10px;background:var(--field);margin-right:28px}
+.app .cs-segb{height:calc(var(--tap) - 4px);line-height:calc(var(--tap) - 4px);border-radius:8px}
+.app .cs-segb.on{background:var(--accent);color:var(--on-accent);box-shadow:none}
 `;
