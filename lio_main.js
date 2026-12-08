@@ -1,6 +1,19 @@
 /* Lio, app a se': si apre direttamente sull'assistente (niente menu di Home Assistant) e ricorda l'accesso.
  * Funziona sia servita da Home Assistant (/local/assistente/lio.html) sia da un altro sito (es. GitHub Pages):
  * in quel caso la prima volta chiede l'indirizzo di Home Assistant e lo ricorda. */
+/* iPhone (app dalla schermata Home): porta l'app fino al bordo fisico e tiene la barra a pillola dentro lo schermo.
+ * Sta qui (file versionato) e non in lio.html, che il service worker serve dalla cache anche dopo un aggiornamento. */
+(function altezzaApp() {
+  const f = () => {
+    try {
+      const st = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
+      let h = innerHeight;
+      if (st && innerHeight > innerWidth && screen.height > 300 && Math.abs(screen.height - h) < 200) h = screen.height;
+      document.documentElement.style.setProperty("--app-h", h + "px");
+    } catch (e) { /* ignora */ }
+  };
+  f(); addEventListener("resize", f); addEventListener("orientationchange", () => setTimeout(f, 200));
+})();
 const v = new URL(import.meta.url).search;
 const { creaAuth, creaHass } = await import("./lio_ha.js" + v);
 

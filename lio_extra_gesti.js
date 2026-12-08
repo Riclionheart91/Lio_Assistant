@@ -82,7 +82,8 @@ export function installaSwipe(contenitore, opz) {
   contenitore.addEventListener("pointermove", (e) => {
     if (!g || e.pointerId !== g.id) return;
     const dx = e.clientX - g.x, dy = e.clientY - g.y;
-    if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 12) { g = null; return; } // scorrimento verticale
+    if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 12) { if (g.r.style) g.r.style.transform = ""; g = null; return; } // scorrimento verticale: azzera lo spostamento già applicato
+    if (Math.abs(dx) < 12 || Math.abs(dy) > Math.abs(dx)) return; // finché il gesto non è chiaramente orizzontale la riga non si muove
     if (dx < 0 && g.r.style) g.r.style.transform = "translateX(" + Math.max(dx, -120) + "px)";
     g.fatto = dx <= -SOGLIA;
   });
