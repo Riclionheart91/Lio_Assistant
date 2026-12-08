@@ -10,11 +10,11 @@
          su touch in verticale l'altezza vera è quella dello schermo */
       const touch = matchMedia("(pointer:coarse)").matches || navigator.maxTouchPoints > 0;
       let h = innerHeight;
-      if (touch && innerHeight > innerWidth && screen.height > 300 && Math.abs(screen.height - h) < 200) h = screen.height;
+      h = Math.round((window.visualViewport && window.visualViewport.height) || innerHeight); /* area realmente visibile: si adatta a qualunque schermo (la finestra parte sotto la barra di stato) */
       document.documentElement.style.setProperty("--app-h", h + "px");
     } catch (e) { /* ignora */ }
   };
-  f(); addEventListener("resize", f); addEventListener("orientationchange", () => setTimeout(f, 200)); addEventListener("pageshow", f); addEventListener("visibilitychange", f);
+  f(); addEventListener("resize", f); addEventListener("orientationchange", () => setTimeout(f, 200)); addEventListener("pageshow", f); if (window.visualViewport) window.visualViewport.addEventListener("resize", f); addEventListener("visibilitychange", f);
 })();
 /* DIAGNOSTICA TEMPORANEA (dbg2): mostra le misure reali dello schermo in alto; si chiude toccandola. */
 (function diagnostica() {
@@ -31,7 +31,7 @@
       const pn = document.querySelector("assistente-panel");
       const sr = pn && pn.shadowRoot;
       const cs = getComputedStyle(sa);
-      d.textContent = "dbg2 inner " + innerWidth + "x" + innerHeight + " scr " + screen.width + "x" + screen.height + " vv " + Math.round((visualViewport || {}).height || 0) +
+      d.textContent = "dbg3 inner " + innerWidth + "x" + innerHeight + " scr " + screen.width + "x" + screen.height + " vv " + Math.round((visualViewport || {}).height || 0) +
         " app-h " + document.documentElement.style.getPropertyValue("--app-h") + " sa " + cs.paddingTop + "/" + cs.paddingBottom + " sta " + (navigator.standalone ? 1 : 0) + "\n" +
         "html " + r(document.documentElement) + " panel " + r(pn) + " app " + r(sr && sr.querySelector(".app")) + " bar " + r(sr && sr.querySelector(".tabbar"));
     };
