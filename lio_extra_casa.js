@@ -28,12 +28,17 @@ const ICONE = {
   boiler: ["M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z", "M12 8v5", "M10 16h4"],
   aspirapolvere: ["M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z", "M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"],
   meteo: ["M7 18a4 4 0 0 1-.5-8A5.5 5.5 0 0 1 17 8.5 4.5 4.5 0 0 1 17 18z"],
+  musica: ["M9 18V6l11-2v12", "M9 18a3 3 0 1 1-6 0a3 3 0 0 1 6 0z", "M20 16a3 3 0 1 1-6 0a3 3 0 0 1 6 0z"],
+  precedente: ["M6 5v14", "M19 5L9 12l10 7z"],
+  successivo: ["M18 5v14", "M5 5l10 7-10 7z"],
+  play: ["M7 4l13 8-13 8z"],
+  pausa: ["M8 5v14", "M16 5v14"],
 };
 const NOMI_TIPO = { luce: "Luce", presa: "Presa", tapparella: "Tapparella", clima: "Clima", media: "Media", ventilatore: "Ventilatore", serratura: "Serratura", porta: "Porta", finestra: "Finestra", garage: "Garage", allarme: "Allarme", sensore: "Sensore" };
 
-function icona(tipo) {
+function icona(tipo, px) {
   const s = document.createElementNS(NS, "svg");
-  const att = { viewBox: "0 0 24 24", width: "28", height: "28", fill: "none", stroke: "currentColor", "stroke-width": "1.7", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true", focusable: "false" };
+  const att = { viewBox: "0 0 24 24", width: String(px || 28), height: String(px || 28), fill: "none", stroke: "currentColor", "stroke-width": "1.7", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true", focusable: "false" };
   for (const k of Object.keys(att)) s.setAttribute(k, att[k]);
   for (const d of ICONE[tipo] || ICONE.sensore) { const p = document.createElementNS(NS, "path"); p.setAttribute("d", d); s.appendChild(p); }
   return s;
@@ -175,7 +180,7 @@ export function iconaDi(d) {
   return ICONE_D[t] || (ICONE[t] ? t : "sensore");
 }
 const ICONA_GRUPPO = { adguard: "rete", frigate: "telecamera", media: "media", meteo: "meteo", altro: "sensore" };
-export const iconaGruppo = (g) => (ICONE[g.icona] ? g.icona : ICONA_GRUPPO[g.tipo] || "sensore");
+export const iconaGruppo = (g) => (g.tipo === "media" ? "musica" : ICONE[g.icona] ? g.icona : ICONA_GRUPPO[g.tipo] || "sensore");
 
 const testoPosizione = (e, v) => (v <= 0 ? "Chiusa" : v <= SOGLIA_CHIUSA ? (notteDi(e) ? "Chiusa per la notte" : "Chiusa (" + Math.round(v) + "%)") : v >= 100 ? "Aperta" : "Aperta " + Math.round(v) + "%");
 const ETICHETTA_FOGLIO = { media: { accendi: "Riproduci", spegni: "Pausa" } };
@@ -204,14 +209,28 @@ export function disegnaCasa(h, contenitore, call, opz) {
   const avviso = h("div", { class: "cs-err", role: "alert", hidden: true });
   const apBox = h("div", { class: "cs-ap-box", hidden: true });           // «Porte e finestre»: una riga sotto le pillole
   const aggiornato = h("div", { class: "cs-agg", role: "status", hidden: true });
+  const incompleto = h("div", { class: "cs-incompleto", role: "status", hidden: true });   // dati vuoti o parziali: messaggio chiaro, mai una schermata rotta
+  const ndBox = h("div", { class: "cs-nd-box", hidden: true });                         // «N non disponibili» (discreto, in fondo)
   const guardaBox = h("div", { class: "cs-guarda" });
   const navBox = h("div", { class: "cs-segwrap" });
   const corpo = h("div", { class: "cs-corpo" });
   const livello = h("div", { class: "cs-livello" });
   svuota(contenitore);
-  [testa, barra, apBox, avviso, guardaBox, navBox, corpo, aggiornato, livello].forEach((n) => { if (n) radice.appendChild(n); });
+  [testa, barra, apBox, avviso, incompleto, guardaBox, navBox, corpo, ndBox, aggiornato, livello].forEach((n) => { if (n) radice.appendChild(n); });
   contenitore.appendChild(radice);
 
+  /* Contenitore che scorre (il pannello): serve a non perdere la posizione quando ridisegno e a non ridisegnare mentre il dito scorre. */
+  const scorrevole = () => {
+    if (typeof getComputedStyle !== "function") return null;
+    for (let n = radice.parentNode; n && n.nodeType === 1; n = n.parentNode) { try { const o = getComputedStyle(n).overflowY; if ((o === "auto" || o === "scroll") && n.scrollHeight > 0) return n; } catch (e) { return null; } }
+    return null;
+  };
+  /* I fogli stanno SOPRA la barra delle schede (fuori dal contenitore che scorre): niente tagli, niente pulsanti coperti. */
+  const portale = () => {
+    const app = radice.closest ? radice.closest(".app") : null;
+    if (app && livello.parentNode !== app) app.appendChild(livello);
+    else if (!app && livello.parentNode !== radice) radice.appendChild(livello);
+  };
   function mostraErrore(m) { errore = m || ""; avviso.hidden = !errore; avviso.textContent = errore; }
 
   /* Selettore stanze: chip bassi, scorrevoli (+ «Sistema» se ci sono gruppi). */
@@ -303,6 +322,24 @@ export function disegnaCasa(h, contenitore, call, opz) {
       s.temp = t ? num(t.stato) : null; s.umidita = u ? num(u.stato) : null;
     }
     for (const x of dd.stanze.concat(dd.gruppi)) for (const d of x.dispositivi || []) { d.controlli = d.controlli || []; d.misure = d.misure || []; d.principale = d.principale || null; }
+    /* Difesa (il backend lo fa già): niente «non disponibile» nelle liste, solo un conteggio; un solo dispositivo per nome. */
+    const nd = (e) => !!e && /^(unavailable|unknown)$/i.test(String(e.stato));
+    const chiaveNome = (n) => String(n || "").toLowerCase().replace(/\s+/g, " ").replace(/(\s*\d+)+\s*$/, "").trim();
+    for (const x of dd.stanze.concat(dd.gruppi)) {
+      if (!Array.isArray(x.dispositivi)) continue;
+      let scartati = 0; const per = new Map();
+      for (const d of x.dispositivi) {
+        if (nd(d.principale)) { scartati++; continue; }
+        d.controlli = d.controlli.filter((e) => !nd(e)); d.misure = d.misure.filter((e) => !nd(e));
+        if (!d.principale && !d.controlli.length && !d.misure.length) { scartati++; continue; }
+        const k = chiaveNome(d.nome), peso = d.controlli.length + d.misure.length + (d.principale ? 1 : 0), x0 = per.get(k);
+        if (!x0 || peso > x0.peso) per.set(k, { d, peso });
+      }
+      const tenuti = new Set(Array.from(per.values()).map((v) => v.d));
+      x.dispositivi = x.dispositivi.filter((d) => tenuti.has(d));
+      if (x.tipo) x.non_disponibili = (Number(x.non_disponibili) || 0) + scartati;
+    }
+    if (!Array.isArray(dd.non_disponibili)) dd.non_disponibili = [];
     return dd;
   }
   const haContenuto = (dd) => !!dd && ((dd.stanze || []).some((s) => (s.dispositivi || s.entita || []).length || (s.libere || []).length) || (dd.gruppi || []).some((g) => (g.dispositivi || []).length));
@@ -414,8 +451,11 @@ export function disegnaCasa(h, contenitore, call, opz) {
     svuota(pille); svuota(barra);
     disegnaAperture();
     if (!dati || !haContenuto(dati)) { barra.hidden = true; return; }
-    barra.hidden = false; barra.appendChild(pille); barra.appendChild(piu);
-    for (const x of riepilogoCasa()) pille.appendChild(h("span", { class: "cs-pill" + (x.on ? " on" : "") + (x.warn ? " warn" : ""), text: x.t }));
+    const rr = riepilogoCasa();
+    for (const x of rr) pille.appendChild(h("span", { class: "cs-pill" + (x.on ? " on" : "") + (x.warn ? " warn" : ""), text: x.t }));
+    barra.classList.toggle("senza-pille", !rr.length);
+    if (rr.length) barra.appendChild(pille);
+    barra.appendChild(piu);
   }
 
   /* ---- Tessera di un dispositivo ---- */
@@ -463,6 +503,11 @@ export function disegnaCasa(h, contenitore, call, opz) {
   }
 
   function render(senzaFoglio) {
+    const sc = scorrevole(), y0 = sc ? sc.scrollTop : 0;
+    disegnaCorpo(senzaFoglio);
+    if (sc && sc.scrollTop !== y0) sc.scrollTop = y0;                 // il ridisegno non riporta mai in cima
+  }
+  function disegnaCorpo(senzaFoglio) {
     svuota(corpo);
     const stanze = stanzeDati().filter((s) => (dispDi(s).length || (s.libere || []).length) && (filtro === null || s.nome === filtro));
     for (const s of stanze) {
@@ -479,11 +524,36 @@ export function disegnaCasa(h, contenitore, call, opz) {
         h("div", { class: "cs-sez-testa" }, h("h2", { class: "cs-stanza", text: "Sistema" })),
         h("div", { class: "cs-griglia" }, ...gr.map(tesseraGruppo))));
     }
-    disegnaBarra(); if (!senzaFoglio) disegnaFoglio();
+    disegnaBarra(); disegnaNd(); disegnaIncompleto(); if (!senzaFoglio) disegnaFoglio();
+  }
+
+  /* «N non disponibili» in fondo: apre un elenco di sola lettura (con «Nascondi per sempre» per ciascuno). */
+  const nDisp = () => ((dati && dati.non_disponibili) || []).length;
+  function disegnaNd() {
+    svuota(ndBox);
+    const n = nDisp(); ndBox.hidden = !n; if (!n) return;
+    ndBox.appendChild(h("button", { type: "button", class: "cs-nd-b", "aria-label": plurale(n, "non disponibile", "non disponibili") + ": apri l’elenco", text: plurale(n, "non disponibile", "non disponibili") + " ›",
+      onclick: () => { foglio = { tipo: "nd" }; disegnaFoglio(); } }));
+  }
+  function disegnaFoglioNd() {
+    const l = (dati && dati.non_disponibili) || [];
+    const righe = l.map((x) => h("div", { class: "cs-nd-riga" }, h("div", { class: "cs-nd-t" }, h("div", { class: "cs-nd-n", text: nomePulito(x.nome) }), h("div", { class: "cs-nd-s", text: [x.stanza, x.cambiato ? testoDa(x.cambiato) : ""].filter(Boolean).join(" · ") })),
+      h("button", { type: "button", class: "cs-nd-x", "aria-label": "Nascondi per sempre " + x.nome, text: "Nascondi", onclick: async () => { await impostaVista(x.id, false); if (foglio && foglio.tipo === "nd") disegnaFoglio(); } })));
+    montaFoglio([h("div", { class: "cs-f-testa" }, h("div", { class: "cs-f-tt" }, h("div", { class: "cs-f-nome", text: "Non disponibili" }), h("div", { class: "cs-f-stato", text: "Spenti o non raggiungibili da Home Assistant" })), chiudi()),
+      h("div", { class: "cs-dati-lista" }, ...(righe.length ? righe : [h("p", { class: "cs-msg", role: "status", text: "Niente da mostrare." })])), h("button", { type: "button", class: "cs-btn sec", text: "Chiudi", onclick: chiudiFoglio })], "Non disponibili", null);
+  }
+  /* Dati vuoti o incompleti (Home Assistant non ha detto le stanze): lo dico, non mostro una schermata rotta. */
+  function disegnaIncompleto() {
+    svuota(incompleto);
+    const ns = Number(dati && dati.n_stanze), conStanze = stanzeDati().filter((x) => x.nome !== "Altro" && dispDi(x).length).length;
+    const manca = dati && (dati.meta_ok === false || (conStanze === 0 && tuttiD().length > 3) || (Number.isFinite(ns) && ns === 0 && tuttiD().length > 3));
+    incompleto.hidden = !manca; if (!manca) return;
+    incompleto.appendChild(h("span", { text: "Non riesco a leggere le stanze da Home Assistant: vedi i dispositivi ma non divisi per stanza." }));
+    incompleto.appendChild(h("button", { type: "button", class: "cs-btn sec cs-btn-sm", text: "Riprova", onclick: () => { ricarica(); } }));
   }
 
   function vuoto() {
-    svuota(corpo); navBox.hidden = true; svuota(barra); barra.hidden = true;
+    svuota(corpo); navBox.hidden = true; svuota(barra); barra.hidden = true; ndBox.hidden = true; incompleto.hidden = true;
     corpo.appendChild(h("div", { class: "cs-vuoto", role: "status" },
       h("div", { class: "cs-vuoto-ico" }, icona("luce")),
       h("p", { class: "cs-vuoto-t", text: "Nessun dispositivo in Casa" }),
@@ -563,7 +633,18 @@ export function disegnaCasa(h, contenitore, call, opz) {
     h("span", { class: "cs-f-ico" + (on ? " on" : "") }, ico), h("div", { class: "cs-f-tt" }, h("div", { class: "cs-f-nome", text: nome }), stato ? h("div", { class: "cs-f-stato", text: stato }) : null), chiudi());
 
   /* Interruttore secondario di un dispositivo: riga con etichetta e toggle (le entita' sensibili chiedono conferma). */
-  function rigaControllo(e) {
+  const TRAD_CTL = { detect: "Rilevamento", motion: "Movimento", recordings: "Registrazioni", snapshots: "Istantanee", review_alerts: "Avvisi", review_detections: "Rilevamenti", loudness: "Loudness",
+    touch_controls: "Controlli a sfioramento", night_sound: "Suono notturno", speech_enhancement: "Miglioramento del parlato", status_light: "Spia di stato", surround_enabled: "Surround",
+    tv_autoplay: "TV autoplay", crossfade: "Dissolvenza incrociata", ungroup_on_autoplay: "Separa su autoplay" };
+  /* «Sonos Beam Loudness» sul dispositivo «Sonos Beam» -> «Loudness»; «soggiorno_detect» -> «Rilevamento» */
+  function etichettaCtl(e, d) {
+    let n = String(e.nome || ""), base = String((d && d.nome) || "");
+    const coda = String(e.id || "").split(".").slice(1).join(".").toLowerCase();
+    for (const k of Object.keys(TRAD_CTL)) if (coda.endsWith("_" + k) || coda === k) return TRAD_CTL[k];
+    if (base && n.toLowerCase().startsWith(base.toLowerCase() + " ")) n = n.slice(base.length + 1);
+    return n ? n.charAt(0).toUpperCase() + n.slice(1) : String(e.nome || "");
+  }
+  function rigaControllo(e, d) {
     if (!commutabile(e)) return rigaDato(e, "", true);
     const on = attiva(e);
     const inp = h("input", { type: "checkbox", class: "cs-sw", "aria-label": e.nome + (e.sensibile ? " (richiede conferma)" : "") });
@@ -572,7 +653,7 @@ export function disegnaCasa(h, contenitore, call, opz) {
       const cmd = inp.checked ? "accendi" : "spegni";
       if (e.sensibile) { inp.checked = on; apriConferma(e.id, cmd); } else esegui(e.id, cmd);
     });
-    return h("label", { class: "cs-ctl-riga" + (occupati.has(e.id) ? " occ" : "") }, h("span", { class: "cs-ctl-l", text: e.nome }), inp);
+    return h("label", { class: "cs-ctl-riga" + (occupati.has(e.id) ? " occ" : "") }, h("span", { class: "cs-ctl-l", text: d ? etichettaCtl(e, d) : e.nome }), inp);
   }
 
   /* Corpo del foglio di un dispositivo (usato anche nelle righe espanse di un gruppo): controllo principale,
@@ -619,7 +700,7 @@ export function disegnaCasa(h, contenitore, call, opz) {
       }
     }
     const cs = d.controlli || [];
-    if (cs.length) nodi.push(h("div", { class: "cs-f-sez", text: "Controlli" }), h("div", { class: "cs-ctl-lista", role: "group", "aria-label": "Controlli di " + d.nome }, ...cs.map(rigaControllo)));
+    if (cs.length) nodi.push(h("div", { class: "cs-f-sez", text: "Controlli" }), h("div", { class: "cs-ctl-lista", role: "group", "aria-label": "Controlli di " + d.nome }, ...cs.map((c) => rigaControllo(c, d))));
     const ms = d.misure || [];
     if (ms.length) nodi.push(h("div", { class: "cs-f-sez", text: "Dati" }), h("div", { class: "cs-dati-lista", role: "group", "aria-label": "Misure di " + d.nome }, ...ms.map((m) => rigaDato(m, nomeStanza || "", true))));
     return { nodi, primo };
@@ -628,6 +709,8 @@ export function disegnaCasa(h, contenitore, call, opz) {
   function disegnaFoglio() {
     svuota(livello);
     if (!foglio) return;
+    portale();
+    if (foglio.tipo === "nd") { disegnaFoglioNd(); return; }
     if (foglio.tipo === "massa") { disegnaFoglioMassa(); return; }
     if (foglio.tipo === "menu") { disegnaFoglioMenu(); return; }
     if (foglio.tipo === "misure") { disegnaFoglioMisure(); return; }
@@ -652,11 +735,68 @@ export function disegnaCasa(h, contenitore, call, opz) {
   }
 
   /* Foglio di un gruppo del «Sistema»: tutti i suoi dispositivi, ciascuno una riga espandibile con i propri controlli. */
-  function disegnaFoglioGruppo() {
-    const g = gruppiDati().find((x) => x.id === foglio.id); if (!g) { foglio = null; return; }
+  /* Nomi puliti degli altoparlanti: «My bedroom speaker» -> «Camera», «ALL» -> «Tutta la casa», niente maiuscole urlate. */
+  function nomePulito(n) {
+    let t = String(n || "").replace(/\s+/g, " ").trim();
+    if (/^all$/i.test(t)) return "Tutta la casa";
+    const ST = [[/bed ?room|camera/i, "Camera"], [/bath ?room|bagno/i, "Bagno"], [/living ?room|soggiorno|sala/i, "Soggiorno"], [/kitchen|cucina/i, "Cucina"]];
+    if (/^(my )?(bedroom|bathroom|living room|kitchen)( speaker)?$/i.test(t) || /^(bathroom|bedroom|kitchen) speaker$/i.test(t)) { for (const [r, v] of ST) if (r.test(t)) return v; }
+    if (t === t.toUpperCase() && /[A-Z]{2}/.test(t)) t = t.charAt(0) + t.slice(1).toLowerCase();
+    return t;
+  }
+  const èGruppoAudio = (d) => { const p = d.principale, n = String(d.nome || ""); return /\+|tutta la casa|^all$/i.test(n) || (p && Array.isArray(att(p).group_members) && att(p).group_members.length > 1 && /\+|casa|^all$/i.test(n)); };
+  const statoAudio = (e) => {
+    const s0 = st(e), t = att(e).media_title ? String(att(e).media_title) : "";
+    if (s0 === "playing" || s0 === "buffering") return "In riproduzione" + (t ? " · " + t : "");
+    if (s0 === "paused") return "In pausa" + (t ? " · " + t : "");
+    if (s0 === "off") return "Spento";
+    return "Inattivo";
+  };
+  const bIcona = (nome, aria, fn, extra) => h("button", { type: "button", class: "cs-ib" + (extra ? " " + extra : ""), "aria-label": aria, onclick: fn }, icona(nome, 22));
+  function cardAltoparlante(d) {
+    const e = d.principale, reg = regolazione(e), suona = st(e) === "playing" || st(e) === "buffering";
+    const imp = (d.controlli || []).filter(commutabile), chiave = "imp:" + d.id, aperto = espansi.has(chiave);
+    const rig = [bIcona("precedente", "Precedente: " + nomePulito(d.nome), () => esegui(e.id, "imposta", "precedente")),
+      bIcona(suona ? "pausa" : "play", (suona ? "Pausa: " : "Riproduci: ") + nomePulito(d.nome), () => esegui(e.id, suona ? "spegni" : "accendi"), "pp"),
+      bIcona("successivo", "Successivo: " + nomePulito(d.nome), () => esegui(e.id, "imposta", "successivo"))];
+    if (reg) {
+      const lab = h("span", { class: "cs-spk-vol", text: reg.testo(reg.valore) });
+      const inp = h("input", { type: "range", class: "cs-range cs-range-slim", min: reg.min, max: reg.max, step: reg.passo, "aria-label": "Volume di " + nomePulito(d.nome) });
+      inp.value = String(reg.valore); pintaRange(inp, reg);
+      inp.addEventListener("input", () => { const v = num(inp.value); if (v !== null) { lab.textContent = reg.testo(v); pintaRange(inp, reg); } });
+      inp.addEventListener("change", () => { const v = num(inp.value); if (v !== null) esegui(e.id, "imposta", v); });
+      rig.push(inp, lab);
+    }
+    return h("div", { class: "cs-spk" + (suona ? " on" : "") },
+      h("div", { class: "cs-spk-testa" }, h("span", { class: "cs-spk-n", text: nomePulito(d.nome) }), h("span", { class: "cs-spk-s", text: statoAudio(e) })),
+      h("div", { class: "cs-spk-ctl" }, ...rig),
+      imp.length ? h("button", { type: "button", class: "cs-spk-imp", "aria-expanded": aperto ? "true" : "false", "aria-label": "Impostazioni di " + nomePulito(d.nome) + (aperto ? ": chiudi" : ": apri"),
+        onclick: () => { if (espansi.has(chiave)) espansi.delete(chiave); else espansi.add(chiave); disegnaFoglio(); } }, h("span", { text: "Impostazioni" }), h("span", { class: "cs-spk-nn", text: String(imp.length) }), h("span", { "aria-hidden": "true", text: aperto ? "⌃" : "⌄" })) : null,
+      imp.length && aperto ? h("div", { class: "cs-tg-lista" }, ...imp.map((c) => rigaControllo(c, d))) : null);
+  }
+  function foglioMedia(g) {
+    const ds = (g.dispositivi || []).slice();
+    const audio = ds.filter((d) => d.principale && tipoDi(d.principale) === "media");
+    const gruppiA = audio.filter(èGruppoAudio), altop = audio.filter((d) => !èGruppoAudio(d));
+    const altri = ds.filter((d) => !audio.includes(d));
+    const suona = (d) => (st(d.principale) === "playing" ? 0 : st(d.principale) === "paused" ? 1 : 2);
+    altop.sort((a, b) => suona(a) - suona(b) || nomePulito(a.nome).localeCompare(nomePulito(b.nome)));
+    const nodi = [];
+    if (altop.length) nodi.push(h("div", { class: "cs-f-sez", text: "Altoparlanti" }), ...altop.map(cardAltoparlante));
+    if (gruppiA.length) nodi.push(h("div", { class: "cs-f-sez", text: "Gruppi" }), ...gruppiA.map((d) => {
+      const e = d.principale, suonaG = st(e) === "playing";
+      return h("div", { class: "cs-spk cs-spk-g" + (suonaG ? " on" : "") }, h("div", { class: "cs-spk-testa" }, h("span", { class: "cs-spk-n", text: nomePulito(d.nome) }), h("span", { class: "cs-spk-s", text: statoAudio(e) })),
+        h("div", { class: "cs-spk-ctl" }, bIcona(suonaG ? "pausa" : "play", (suonaG ? "Pausa: " : "Riproduci: ") + nomePulito(d.nome), () => esegui(e.id, suonaG ? "spegni" : "accendi"), "pp")));
+    }));
+    const impAlt = []; for (const d of altri) { if (d.principale && commutabile(d.principale)) impAlt.push([d.principale, d]); for (const c of (d.controlli || []).filter(commutabile)) impAlt.push([c, d]); }
+    if (impAlt.length) nodi.push(h("div", { class: "cs-f-sez", text: "Altro" }), h("div", { class: "cs-tg-lista" }, ...impAlt.map(([c, d]) => rigaControllo(c, d.principale === c ? { nome: "" } : d))));
+    return nodi;
+  }
+  /* AdGuard, telecamere, meteo: una riga per dispositivo con i suoi interruttori compatti dentro. */
+  function righeGruppo(g) {
     const unico = (g.dispositivi || []).length === 1;
     const ordinati = (g.dispositivi || []).slice().sort((a, b) => (attivoD(b) ? 1 : 0) - (attivoD(a) ? 1 : 0));
-    const righe = ordinati.map((d) => {
+    return ordinati.map((d) => {
       if (unico) return h("div", { class: "cs-gr-corpo" }, ...corpoD(d, g.nome).nodi);
       const aperto = espansi.has(d.id);
       const testaR = h("button", { type: "button", class: "cs-gr-testa", "aria-expanded": aperto ? "true" : "false", "aria-label": d.nome + ", " + statoD(d) + (aperto ? ". Chiudi i dettagli" : ". Apri i dettagli"),
@@ -664,7 +804,13 @@ export function disegnaCasa(h, contenitore, call, opz) {
       h("span", { class: "cs-gr-n", text: d.nome }), h("span", { class: "cs-gr-s", text: statoD(d) }), h("span", { class: "cs-gr-c", "aria-hidden": "true", text: aperto ? "⌃" : "⌄" }));
       return h("div", { class: "cs-gr-riga" + (aperto ? " aperto" : "") }, testaR, aperto ? h("div", { class: "cs-gr-corpo" }, ...corpoD(d, g.nome).nodi) : null);
     });
-    montaFoglio([intestazioneF(icona(iconaGruppo(g)), attivoGruppo(g), g.nome, statoGruppo(g)), h("div", { class: "cs-gr-lista" }, ...righe)], g.nome, null);
+  }
+  function disegnaFoglioGruppo() {
+    const g = gruppiDati().find((x) => x.id === foglio.id); if (!g) { foglio = null; return; }
+    const corpoG = g.tipo === "media" ? h("div", { class: "cs-media" }, ...foglioMedia(g)) : h("div", { class: "cs-gr-lista" }, ...righeGruppo(g));
+    const ndn = Number(g.non_disponibili) || 0;
+    montaFoglio([intestazioneF(icona(iconaGruppo(g)), attivoGruppo(g), g.nome, statoGruppo(g)), corpoG,
+      ndn ? h("p", { class: "cs-nd-nota", role: "status", text: plurale(ndn, "elemento non disponibile", "elementi non disponibili") + " (nascosti)" }) : null], g.nome, null);
   }
 
   /* Vista: cosa si vede in Casa. Le nascoste restano attive per notifiche e controlli; qui l'utente sceglie. */
@@ -755,18 +901,31 @@ export function disegnaCasa(h, contenitore, call, opz) {
   const adesso = () => { const t = new Date(), z = (n) => (n < 10 ? "0" : "") + n; return z(t.getHours()) + ":" + z(t.getMinutes()); };
   const segnaTocco = () => { ultimoTocco = Date.now(); };
   ["pointerdown", "touchstart", "input", "keydown"].forEach((n) => radice.addEventListener(n, segnaTocco));
+  let toccando = false, ultimoScroll = 0, daRifare = false;
+  radice.addEventListener("touchstart", () => { toccando = true; });
+  ["touchend", "touchcancel"].forEach((n) => radice.addEventListener(n, () => { toccando = false; ultimoScroll = Date.now(); }));
+  const scr0 = scorrevole(); if (scr0 && scr0.addEventListener) scr0.addEventListener("scroll", () => { ultimoScroll = Date.now(); }, { passive: true });
+  const stoScorrendo = () => toccando || Date.now() - ultimoScroll < 1500;      // mai sostituire i nodi sotto il dito o durante l'inerzia (iPhone)
   const nascosto = () => typeof document !== "undefined" && (document.hidden === true || document.visibilityState === "hidden");
-  function stampaOrario() { aggiornato.hidden = false; aggiornato.textContent = "Aggiornato alle " + adesso(); }
+  function stampaOrario(dd) {
+    dd = dd || dati; aggiornato.hidden = false;
+    const nd = dd ? [].concat(dd.stanze || [], dd.gruppi || []).reduce((a, x) => a + (x.dispositivi || []).length, 0) : 0;
+    const ns = dd ? (dd.stanze || []).filter((x) => x.nome !== "Altro" && (x.dispositivi || []).length).length : 0;
+    const ok = !dd || dd.meta_ok !== false && ns > 0;
+    aggiornato.classList.toggle("avv", !ok);
+    aggiornato.textContent = "Aggiornato alle " + adesso() + (dd ? " · " + plurale(nd, "dispositivo", "dispositivi") + " · " + (ns === 1 ? "1 stanza" : ns + " stanze") + (ok ? "" : " · stanze: da controllare") : "");
+  }
   const firmaF = () => { if (!foglio) return ""; if (foglio.tipo === "dettagli") return JSON.stringify(trovaD(foglio.id)); if (foglio.tipo === "gruppo") return JSON.stringify((gruppiDati().find((g) => g.id === foglio.id) || {}).dispositivi || null); if (foglio.tipo === "aperture") return JSON.stringify(dati.aperture || null); return "-"; };
   async function aggiorna() {
     if (fermo || inVolo || !dati || !haContenuto(dati) || occupati.size || nascosto()) return;
-    inVolo = true;
+    if (stoScorrendo()) { daRifare = true; setTimeout(() => { if (daRifare && !fermo) aggiorna(); }, 1700); return; }
+    daRifare = false; inVolo = true;
     try {
       const r = await call("casa_home");
       if (fermo || occupati.size || !r || typeof r !== "object" || r.vuota || !Array.isArray(r.stanze)) return;
       NOTTE = vero(r.notte);
       const nuovo = normalizza(r);
-      stampaOrario(); mostraErrore("");
+      stampaOrario(nuovo); mostraErrore("");
       if (JSON.stringify(nuovo) === JSON.stringify(dati)) return;       // niente è cambiato: non ridisegno nulla
       if (opz.salvaCopia) { try { opz.salvaCopia(nuovo); } catch (e) { /* ignora */ } }
       const prima = firmaF(), nomiPrima = stanzeDati().map((s) => s.nome).join("|") + "#" + gruppiDati().length;
@@ -781,7 +940,7 @@ export function disegnaCasa(h, contenitore, call, opz) {
   }
   const intervallo = opz.intervallo !== undefined ? opz.intervallo : (typeof window !== "undefined" ? 10000 : 0);
   const vivo = intervallo > 0;
-  function ferma() { fermo = true; if (timer) { clearInterval(timer); timer = null; } }
+  function ferma() { fermo = true; if (livello.parentNode && livello.parentNode !== radice && livello.parentNode.removeChild) livello.parentNode.removeChild(livello); if (timer) { clearInterval(timer); timer = null; } }
   if (vivo) {
     timer = setInterval(() => { if (radice.isConnected === false) { ferma(); return; } aggiorna(); }, intervallo);
     if (timer && timer.unref) timer.unref();
@@ -811,10 +970,11 @@ export const CSS_CASA = `
 .cs-btn-sec{background:transparent;color:var(--accent)}
 .cs{padding:0 16px 24px;color:var(--text);position:relative;-webkit-user-select:none;user-select:none}
 .cs *{box-sizing:border-box}
-.cs-corpo{padding-bottom:88px}
+.cs-corpo{padding-bottom:8px}
 .cs-titolo{margin:0;padding:8px 0 2px;font-size:calc(34px * var(--ts,1));line-height:1.15;font-weight:800;letter-spacing:-.025em}
 .cs-err{margin:8px 0;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--danger-fg) 14%,var(--card));color:var(--danger-fg);font-size:calc(14px * var(--ts,1))}
 .cs-barra{display:flex;align-items:center;gap:6px;margin:4px 0 2px}
+.cs-barra.senza-pille{position:absolute;top:-46px;right:0;margin:0;height:44px;width:auto;z-index:3}
 .cs-pille{display:flex;flex:1;min-width:0;flex-wrap:nowrap;gap:6px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .cs-pille::-webkit-scrollbar{display:none}
 .cs-pille{-webkit-mask-image:linear-gradient(to right,black calc(100% - 18px),transparent);mask-image:linear-gradient(to right,black calc(100% - 18px),transparent)}
@@ -824,8 +984,8 @@ export const CSS_CASA = `
 .cs-piu,.cs-sez-piu{flex:0 0 auto;width:44px;height:44px;border:0;border-radius:22px;background:transparent;color:var(--accent);font:inherit;font-size:calc(24px * var(--ts,1));font-weight:700;line-height:1;-webkit-tap-highlight-color:transparent}
 .cs-segwrap{overflow-x:auto;overflow-y:hidden;padding:4px 16px;margin:2px -16px 0;-webkit-overflow-scrolling:touch;scrollbar-width:none}
 .cs-segwrap::-webkit-scrollbar{display:none}
-.cs-seg{display:inline-flex;flex-wrap:nowrap;gap:6px;min-width:min-content}
-.cs-segb{position:relative;flex:0 0 auto;height:30px;padding:0 13px;border:0;border-radius:15px;background:color-mix(in srgb,var(--sub) 16%,var(--bg));color:var(--text);font:inherit;font-size:calc(13px * var(--ts,1));font-weight:500;line-height:30px;white-space:nowrap;-webkit-tap-highlight-color:transparent}
+.cs-seg{display:flex;flex-wrap:nowrap;gap:6px;min-width:100%;width:max-content;box-sizing:border-box}
+.cs-segb{position:relative;flex:1 0 auto;height:30px;padding:0 13px;border:0;border-radius:15px;background:color-mix(in srgb,var(--sub) 16%,var(--bg));color:var(--text);font:inherit;font-size:calc(13px * var(--ts,1));font-weight:500;line-height:30px;white-space:nowrap;-webkit-tap-highlight-color:transparent}
 .cs-segb::before{content:"";position:absolute;left:0;right:0;top:-7px;bottom:-7px}
 .cs-segb.on{background:var(--accent);color:var(--card);font-weight:600}
 .cs-sez{margin:12px 0 0}
@@ -854,11 +1014,13 @@ export const CSS_CASA = `
 .cs-vuoto-t{margin:0 0 6px;font-size:calc(18px * var(--ts,1));font-weight:700}
 .cs-vuoto-s,.cs-msg{margin:0 0 16px;color:var(--sub);font-size:calc(15px * var(--ts,1))}
 .cs-msg{text-align:center;padding:48px 16px}
-.cs-btn{display:block;width:100%;min-height:48px;margin:8px 0 0;border:0;border-radius:14px;background:var(--accent);color:var(--card);font:inherit;font-size:calc(16px * var(--ts,1));font-weight:700}
+.cs-btn{display:flex;align-items:center;justify-content:center;width:100%;height:44px;min-height:44px;margin:8px 0 0;padding:0 16px;border:0;border-radius:14px;background:var(--accent);color:var(--card);font:inherit;font-size:calc(16px * var(--ts,1));font-weight:700;line-height:1.2;text-align:center}
+.cs-btn-sm{width:auto;height:36px;min-height:36px;margin:0;padding:0 14px;font-size:calc(14px * var(--ts,1))}
 .cs-btn.sec{background:var(--tint-bg);color:var(--tint-fg)}
-.cs-vuoto .cs-btn{display:inline-block;width:auto;padding:0 22px}
-.cs-vela{position:fixed;inset:0;background:color-mix(in srgb,var(--bg) 65%,transparent);z-index:20}
-.cs-foglio{position:fixed;left:0;right:0;bottom:0;z-index:21;max-height:88vh;overflow-y:auto;padding:8px 20px calc(20px + env(safe-area-inset-bottom,0px));border-radius:22px 22px 0 0;background:var(--card);color:var(--text);max-width:560px;margin:0 auto;box-shadow:0 0 0 .5px var(--sep),0 -8px 30px color-mix(in srgb,var(--text) 18%,transparent)}
+.cs-vuoto .cs-btn{display:inline-flex;width:auto;padding:0 22px}
+.cs-livello{display:contents}
+.cs-vela{position:fixed;inset:0;background:color-mix(in srgb,var(--bg) 65%,transparent);z-index:60}
+.cs-foglio{position:fixed;left:0;right:0;bottom:0;z-index:61;box-sizing:border-box;max-height:calc(100vh - env(safe-area-inset-top,0px) - 24px);max-height:calc(100dvh - env(safe-area-inset-top,0px) - 24px);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:8px 16px calc(24px + env(safe-area-inset-bottom,0px));border-radius:22px 22px 0 0;background:var(--card);color:var(--text);max-width:560px;margin:0 auto;box-shadow:0 0 0 .5px var(--sep),0 -8px 30px color-mix(in srgb,var(--text) 18%,transparent)}
 .cs-maniglia{width:40px;height:5px;border-radius:3px;background:var(--sep);margin:0 auto 10px}
 .cs-f-testa{display:flex;align-items:center;gap:12px;margin-bottom:10px}
 .cs-f-ico{display:inline-flex;align-items:center;justify-content:center;flex:0 0 48px;width:48px;height:48px;border-radius:14px;background:color-mix(in srgb,var(--sub) 16%,var(--bg));color:var(--sub)}
@@ -872,7 +1034,7 @@ export const CSS_CASA = `
 .cs-f-et{color:var(--sub)}
 .cs-f-val{font-weight:700}
 .cs-vista-riga{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;padding:8px 2px;border-bottom:.5px solid var(--sep);font-size:calc(15px * var(--ts,1))}.cs-vista-riga .cs-d-l{flex:1;min-width:0}.cs-vista-riga .cs-d-v{white-space:nowrap;font-size:calc(13px * var(--ts,1));flex:none;display:flex;align-items:center;gap:8px;color:var(--sub)}.cs-sw{width:44px;height:26px;accent-color:var(--accent)}
-.cs-f-voce{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:52px;padding:0 4px;border:0;border-top:.5px solid var(--sep);background:transparent;color:var(--text);font:inherit;font-size:calc(16px * var(--ts,1));text-align:left}
+.cs-f-voce{display:flex;align-items:center;justify-content:space-between;width:100%;height:auto;min-height:48px;line-height:1.2;padding:0 4px;border:0;border-top:.5px solid var(--sep);background:transparent;color:var(--text);font:inherit;font-size:calc(16px * var(--ts,1));text-align:left}
 .cs-f-voce:disabled{color:var(--sub);opacity:.6}
 .cs-f-n{color:var(--sub);font-size:calc(14px * var(--ts,1))}
 .cs-range{display:block;width:100%;height:44px;margin:0 0 6px;accent-color:var(--accent)}
@@ -883,7 +1045,7 @@ export const CSS_CASA = `
 .cs-range-grande::-moz-range-progress{height:18px;border-radius:9px;background:var(--accent)}
 .cs-range-grande::-moz-range-thumb{width:34px;height:34px;border-radius:50%;border:0;background:var(--card);box-shadow:0 0 0 1px var(--sep)}
 .cs-presets{display:flex;gap:8px;margin-top:4px}
-.cs-preset{flex:1;min-height:48px;padding:0 12px;border:0;border-radius:14px;background:var(--tint-bg);color:var(--tint-fg);font:inherit;font-size:calc(15px * var(--ts,1));font-weight:600}
+.cs-preset{display:flex;align-items:center;justify-content:center;flex:1;height:44px;min-height:44px;padding:0 12px;line-height:1.2;border:0;border-radius:14px;background:var(--tint-bg);color:var(--tint-fg);font:inherit;font-size:calc(15px * var(--ts,1));font-weight:600}
 .cs-step{display:flex;align-items:center;gap:8px}
 .cs-step-v{flex:1;text-align:center;font-size:calc(22px * var(--ts,1));font-weight:700}
 .cs-step-b{flex:0 0 64px;font-size:calc(26px * var(--ts,1));line-height:1}
@@ -905,4 +1067,32 @@ export const CSS_CASA = `
 .cs-gr-c{flex:0 0 auto;color:var(--sub);width:20px;text-align:center}
 .cs-gr-corpo{padding:0 2px 12px}
 .cs-grp .cs-t-chev{pointer-events:none;display:flex;align-items:center;justify-content:center}
+.cs-agg.avv,.cs-incompleto{color:var(--warn-fg)}
+.cs-agg{padding:0 8px}
+.cs-incompleto{display:flex;align-items:center;gap:10px;margin:8px 0;padding:10px 12px;border-radius:12px;background:var(--warn-bg);font-size:calc(13px * var(--ts,1));line-height:1.35}.cs-incompleto>span{flex:1}
+.cs-nd-box{margin:14px 0 0;text-align:center}
+.cs-nd-b{display:inline-flex;align-items:center;justify-content:center;height:44px;min-height:44px;padding:0 16px;border:0;border-radius:22px;background:transparent;color:var(--sub);font:inherit;font-size:calc(13px * var(--ts,1));font-weight:600}
+.cs-nd-riga{display:flex;align-items:center;gap:12px;min-height:52px;padding:6px 2px;border-bottom:.5px solid var(--sep)}
+.cs-nd-t{flex:1;min-width:0}.cs-nd-n{font-size:calc(15px * var(--ts,1));font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cs-nd-s{font-size:calc(12px * var(--ts,1));color:var(--sub)}
+.cs-nd-x{display:flex;align-items:center;justify-content:center;flex:0 0 auto;height:44px;min-height:44px;padding:0 12px;border:0;border-radius:12px;background:transparent;color:var(--accent);font:inherit;font-size:calc(14px * var(--ts,1));font-weight:600}
+.cs-nd-nota{margin:12px 0 0;text-align:center;color:var(--sub);font-size:calc(12px * var(--ts,1))}
+.cs-media{display:flex;flex-direction:column;gap:8px}
+.cs-spk{display:flex;flex-direction:column;gap:2px;padding:10px 12px 6px;border-radius:16px;background:color-mix(in srgb,var(--sub) 10%,var(--bg))}
+.cs-spk.on{background:var(--tint-bg)}
+.cs-spk-testa{display:flex;flex-direction:column;gap:1px;min-width:0}
+.cs-spk-n{font-size:calc(16px * var(--ts,1));font-weight:700;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cs-spk-s{font-size:calc(13px * var(--ts,1));color:var(--sub);line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cs-spk.on .cs-spk-s{color:var(--tint-fg)}
+.cs-spk-ctl{display:flex;align-items:center;gap:2px;min-height:44px}
+.cs-ib{display:flex;align-items:center;justify-content:center;flex:0 0 44px;width:44px;height:44px;min-height:44px;padding:0;border:0;border-radius:22px;background:transparent;color:var(--text);font:inherit;line-height:1}
+.cs-ib.pp{background:var(--card);color:var(--accent)}
+.cs-ib svg{width:22px;height:22px}
+.cs-range-slim{flex:1;min-width:0;width:auto;height:44px;margin:0 4px}
+.cs-spk-vol{flex:0 0 auto;min-width:38px;text-align:right;font-size:calc(13px * var(--ts,1));font-weight:600;color:var(--sub)}
+.cs-spk-imp{display:flex;align-items:center;gap:8px;width:100%;height:36px;min-height:36px;padding:0;border:0;border-top:.5px solid var(--sep);background:transparent;color:var(--sub);font:inherit;font-size:calc(13px * var(--ts,1));font-weight:600;line-height:1.2;text-align:left}
+.cs-spk-imp>span:first-child{flex:1}.cs-spk-nn{font-weight:500}
+.cs-tg-lista{display:flex;flex-direction:column;padding-bottom:4px}
+.cs-tg-lista .cs-ctl-riga,.cs-ctl-riga{min-height:44px;padding:2px 2px;font-size:calc(14px * var(--ts,1))}
+.cs-spk-g .cs-spk-ctl{min-height:44px}
+.cs [hidden]{display:none!important}
 `;
