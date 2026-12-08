@@ -122,8 +122,9 @@ export function apriCentro(p, h, sez) {
           v.dominio ? badge(dominio(v.dominio), "tint") : null,
           v.certezza ? badge(certo ? "Certo" : "Probabile", certo ? "ok" : "warn") : null,
           v.scade ? badge("Entro " + dataIt(v.scade)) : null);
-        const preso = h("button", { class: "btn primary" }, "Approva");
-        const ignora = h("button", { class: "btn plain" }, "Ignora");
+        // il pulsante dice cosa succede davvero: con un comando («Spegni la regola») o, se è solo un'informazione, «Ho capito»
+        const preso = h("button", { class: "btn primary" }, v.azione_testo || (v.nota ? "Ho capito" : "Approva"));
+        const ignora = h("button", { class: "btn plain" }, v.azione_testo ? "Tienila così" : "Ignora");
         preso.addEventListener("click", () => approvaProposta(p, call, v, cmdA, preso, carica1));
         ignora.addEventListener("click", () => ignoraProposta(p, call, v, cmdR, ignora, carica1));
         S1.corpo.appendChild(h("div", { class: "ct-card" },

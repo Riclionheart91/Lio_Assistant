@@ -11,6 +11,9 @@ export const CATEGORIE = [
   ["mail", "Mail urgenti", "Mail importanti che aspettano una risposta"],
   ["casa", "Casa e sistema", "Solo i problemi urgenti"],
 ];
+export const CATEGORIE_VOCE = [["scadenze", "Scadenze e bollette"], ["proposte", "Proposte di Lio"], ["mail", "Mail urgenti"],
+  ["casa", "Casa e sistema"], ["clima", "Clima"], ["promemoria", "Promemoria"]];
+export const CANALI_VOCE = [["push", "Notifica"], ["voce", "Voce"], ["entrambi", "Entrambi"], ["nessuno", "Niente"]];
 
 function b64urlToBytes(s) {
   const p = "=".repeat((4 - (s.length % 4)) % 4);
@@ -137,9 +140,13 @@ export async function montaPush(contenitore, call, W = globalThis) {
   const host = contenitore.getRootNode && contenitore.getRootNode().host;   // il pannello: ha _conferma e _toast
   const dire = (t) => { try { if (host && host._toast) host._toast(t); } catch (e) { /* ignora */ } };
   const radice = el(doc, "div", "push-notifiche");
+  // interruttori: aspetto invariato, area di tocco ≥ 44px
+  const stile = el(doc, "style", "", ".push-notifiche .sw{position:relative}.push-notifiche .sw::before{content:\"\";position:absolute;inset:-7px -5px}.push-notifiche .lio-ch{display:flex;flex-direction:column;gap:6px;align-items:stretch}.push-notifiche .lio-ch .pill{min-height:44px}.push-notifiche .lio-tit{margin-top:20px}");
+  radice.appendChild(stile);
   if (contenitore.insertBefore && contenitore.firstChild) contenitore.insertBefore(radice, contenitore.firstChild); else contenitore.appendChild(radice);
   let stato = null;      // ultimo push_stato
   let locale = null;     // iscrizione di questo dispositivo
+  let voce = null;       // ultimo voce_casa_prefs (avvisi a voce sugli altoparlanti)
 
   async function leggi() {
     let endpoint = "";
@@ -148,6 +155,7 @@ export async function montaPush(contenitore, call, W = globalThis) {
       try { const reg = await registrazione(W, false); const s = reg && await reg.pushManager.getSubscription(); locale = !!s; endpoint = s ? s.endpoint : ""; } catch (e) { /* ignora */ }
     }
     try { stato = (await call("push_stato", { endpoint })) || {}; } catch (e) { stato = null; }
+    try { voce = (await call("voce_casa_prefs", {})) || null; } catch (e) { voce = null; }   // motore vecchio: la sezione non compare
     // il motore non conosce piu' questo dispositivo (database ripristinato): lo ri-iscrivo in silenzio
     if (locale && stato && stato.pronto && !stato.questo) {
       try {
@@ -160,6 +168,7 @@ export async function montaPush(contenitore, call, W = globalThis) {
 
   function disegna() {
     while (radice.firstChild) radice.removeChild(radice.firstChild);
+    radice.appendChild(stile);
     const d = { supportato: pushSupportato(W), installata: eInstallata(W), iphone: eIphone(W),
       permesso: pushSupportato(W) ? W.Notification.permission : "default", locale, motore: stato || undefined };
     const s = testoStato(d);
@@ -208,11 +217,46 @@ export async function montaPush(contenitore, call, W = globalThis) {
     if (!stato || !stato.prefs) return;
     const pf = stato.prefs;
     const salva = async (patch) => { try { const r = await call("push_prefs_set", Object.assign({ conferma: true }, patch)); if (r && r.prefs) stato.prefs = r.prefs; } catch (e) { dire(e.message || "Non riuscito."); throw e; } };
-    // 3. categorie
+    // 3. categorie: con la voce disponibile UNA lista sola con 4 stati (Notifica / Voce / Entrambi / Niente) che regola push e voce insieme
     const cat = el(doc, "div", "list");
-    for (const [k, nome, desc] of CATEGORIE) cat.appendChild(riga(doc, nome, desc, interruttore(doc, nome, pf.categorie[k], (v) => salva({ categorie: { [k]: v } }))).riga);
+    if (voce && voce.prefs) {
+      const vp0 = voce.prefs;
+      const salvaV0 = async (patch) => { try { const r = await call("voce_casa_imposta", Object.assign({ conferma: true }, patch)); if (r && r.prefs) voce.prefs = r.prefs; } catch (e) { dire(e.message || "Non riuscito."); throw e; } };
+      const descr = Object.fromEntries(CATEGORIE.map(([k, , d]) => [k, d]));
+      const pushDi = Object.fromEntries(CATEGORIE.map(([k]) => [k, true]));
+      for (const [k, nome] of CATEGORIE_VOCE) {
+        const m = el(doc, "div", "m"); m.appendChild(el(doc, "div", "tt", nome));
+        if (descr[k]) m.appendChild(el(doc, "div", "ss", descr[k]));
+        const seg = el(doc, "div", "seg"); seg.setAttribute("role", "group"); seg.setAttribute("aria-label", nome);
+        const bott = [];
+        for (const [val, et] of CANALI_VOCE) {
+          const b = el(doc, "button", "pill", et);
+          b.addEventListener("click", async () => {
+            if (statoCat(k) === val) return;
+            b.disabled = true;
+            try {
+              // push e voce si impostano insieme: così non si contraddicono
+              if (pushDi[k]) await salva({ categorie: { [k]: val === "push" || val === "entrambi" } });
+              await salvaV0({ categorie: { [k]: val } });
+              vp0.categorie[k] = val; if (pushDi[k]) pf.categorie[k] = val === "push" || val === "entrambi";
+              agg();
+            } catch (e) { /* mostrato da salva */ }
+            b.disabled = false;
+          });
+          bott.push([val, b]); seg.appendChild(b);
+        }
+        const statoCat = (kk) => {
+          const v = vp0.categorie[kk] || "push", p1 = pushDi[kk] ? !!pf.categorie[kk] : v === "push" || v === "entrambi";
+          const vo = v === "voce" || v === "entrambi";
+          return p1 && vo ? "entrambi" : vo ? "voce" : p1 ? "push" : "nessuno";
+        };
+        const agg = () => { for (const [v2, b2] of bott) b2.setAttribute("aria-pressed", statoCat(k) === v2 ? "true" : "false"); };
+        agg();
+        const r = el(doc, "div", "sw-row lio-ch"); r.appendChild(m); r.appendChild(seg); cat.appendChild(r);
+      }
+    } else for (const [k, nome, desc] of CATEGORIE) cat.appendChild(riga(doc, nome, desc, interruttore(doc, nome, pf.categorie[k], (v) => salva({ categorie: { [k]: v } }))).riga);
     const sec2 = el(doc, "section", "sec");
-    sec2.appendChild(el(doc, "div", "xs-gl", "Cosa ti avviso"));
+    sec2.appendChild(el(doc, "div", "xs-gl", voce && voce.prefs ? "Come ti avviso" : "Cosa ti avviso"));
     sec2.appendChild(cat);
     sec2.appendChild(el(doc, "div", "imp-foot", "Un solo avviso per tipo alla volta, al massimo " + (stato.tetto || 8) + " al giorno. Briefing del mattino e riepilogo serale arrivano dall'app Home Assistant."));
     radice.appendChild(sec2);
@@ -232,6 +276,39 @@ export async function montaPush(contenitore, call, W = globalThis) {
     sec3.appendChild(sil);
     sec3.appendChild(el(doc, "div", "imp-foot", "Nelle notifiche non metto mai importi, IBAN o nomi di persone. Su iPhone le notifiche funzionano solo dalla app aggiunta alla schermata Home, e l'iPhone può ritardarle."));
     radice.appendChild(sec3);
+    disegnaVoce();
+  }
+
+  /* Avvisi a voce (Google Home / altoparlanti di casa): per ogni tipo di avviso scegli come arriva. Spenta di default. */
+  function disegnaVoce() {
+    if (!voce || !voce.prefs) return;
+    const vp = voce.prefs;
+    const salvaV = async (patch) => { try { const r = await call("voce_casa_imposta", Object.assign({ conferma: true }, patch)); if (r && r.prefs) voce.prefs = r.prefs; } catch (e) { dire(e.message || "Non riuscito."); throw e; } };
+    const lista = el(doc, "div", "list");
+    lista.appendChild(riga(doc, "Solo se sei in casa", "Se non ci sei, l'avviso arriva solo come notifica.", interruttore(doc, "Solo se sei in casa", vp.solo_in_casa, (v) => salvaV({ solo_in_casa: v }))).riga);
+    lista.appendChild(riga(doc, "Silenzio della voce", "Niente voce in questa fascia.", interruttore(doc, "Silenzio della voce", vp.silenzio.attivo, (v) => salvaV({ silenzio: { attivo: v } }))).riga);
+    const campoV = (chiave, nome) => {
+      const i = el(doc, "input", "search"); i.type = "time"; i.value = vp.silenzio[chiave]; i.setAttribute("aria-label", nome);
+      i.style.width = "110px"; i.style.minHeight = "40px";
+      i.addEventListener("change", async () => { try { await salvaV({ silenzio: { [chiave]: i.value } }); vp.silenzio[chiave] = i.value; } catch (e) { i.value = vp.silenzio[chiave]; } });
+      return i;
+    };
+    lista.appendChild(riga(doc, "Voce: dalle", "", campoV("da", "Silenzio voce dalle")).riga);
+    lista.appendChild(riga(doc, "Voce: alle", "", campoV("a", "Silenzio voce fino alle")).riga);
+    const pr = el(doc, "button", "btn", "Prova voce");
+    const rp = riga(doc, "Prova", "Fa parlare gli altoparlanti ora (serve essere in casa).", pr);
+    pr.addEventListener("click", async () => {
+      pr.disabled = true; rp.sotto.textContent = "Invio…";
+      try { const r = await call("voce_casa_prova", { conferma: true }); rp.sotto.textContent = (r && r.testo) || "Prova inviata."; }
+      catch (e) { rp.sotto.textContent = e.message || "Non riuscito."; }
+      pr.disabled = false;
+    });
+    lista.appendChild(rp.riga);
+    const sec = el(doc, "section", "sec");
+    sec.appendChild(el(doc, "div", "xs-gl lio-tit", "Avvisi a voce"));
+    sec.appendChild(lista);
+    sec.appendChild(el(doc, "div", "imp-foot", "Volume, TV accesa e altoparlanti li decide Home Assistant. A voce dico solo frasi brevi: mai importi, IBAN o testo delle mail. Al massimo " + (voce.tetto || 5) + " avvisi a voce al giorno."));
+    radice.appendChild(sec);
   }
 
   await leggi();

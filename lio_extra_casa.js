@@ -3,6 +3,11 @@
    Uso: disegnaCasa(h, contenitore, call, { onImpostazioni }) -> { ricarica(), chiudiFoglio() }. CSS: CSS_CASA. */
 
 const NS = "http://www.w3.org/2000/svg";
+/* Una tapparella a questa posizione o meno (es. 10% «per la notte») e' CHIUSA: non va mostrata come «Aperta». */
+export const SOGLIA_CHIUSA = 15;
+let NOTTE = false;   // segnale notte, se Lio lo espone (dati.notte o attributo notte/notte_tapparelle/dormendo): «Chiusa per la notte»
+const vero = (v) => v === true || /^(on|true|si|sì|1)$/i.test(String(v === null || v === undefined ? "" : v));
+const notteDi = (e) => NOTTE || vero(att(e).notte) || vero(att(e).notte_tapparelle) || vero(att(e).dormendo);
 const ICONE = {
   luce: ["M9 18h6", "M10 21h4", "M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"],
   presa: ["M8 3v4", "M16 3v4", "M6 7h12v4a6 6 0 0 1-12 0z", "M12 17v4"],
@@ -60,7 +65,9 @@ export function attiva(e) {
   if (/^(unavailable|unknown|non disponibile)$/.test(s)) return false;
   if (t === "tapparella" || t === "garage") {
     if (/^(closed|closing|chiusa|chiuso)$/.test(s)) return false;
-    const p = posizione(e); if (p !== null && !/^(open|opening|aperta|aperto)$/.test(s)) return p > 0;
+    const p = posizione(e);
+    if (t === "tapparella" && p !== null) return p > SOGLIA_CHIUSA;      // posizione nota: vince sullo stato (10% = chiusa)
+    if (p !== null && !/^(open|opening|aperta|aperto)$/.test(s)) return p > 0;
     return /^(open|opening|aperta|aperto)$/.test(s) || (p !== null && p > 0);
   }
   if (t === "serratura") return /^(unlocked|unlocking|open|sbloccata|aperta)$/.test(s);
@@ -77,7 +84,11 @@ export function testoStato(e) {
   if (t === "luce") { const l = luminosita(e); return on ? (l !== null && l > 0 && l < 100 ? "Acceso " + Math.round(l) + "%" : "Acceso") : "Spento"; }
   if (t === "presa") return on ? "Accesa" : "Spenta";
   if (t === "ventilatore") { const v = velocita(e); return on ? (v !== null && v > 0 && v < 100 ? "Acceso " + Math.round(v) + "%" : "Acceso") : "Spento"; }
-  if (t === "tapparella") { const p = posizione(e); if (!on) return "Chiusa"; return p !== null && p > 0 && p < 100 ? "Aperta " + Math.round(p) + "%" : "Aperta"; }
+  if (t === "tapparella") {
+    const p = posizione(e);
+    if (!on) return notteDi(e) ? "Chiusa per la notte" : (p !== null && p > 0 ? "Chiusa (" + Math.round(p) + "%)" : "Chiusa");
+    return p !== null && p > 0 && p < 100 ? "Aperta " + Math.round(p) + "%" : "Aperta";
+  }
   if (t === "garage") return on ? "Aperto" : "Chiuso";
   if (t === "serratura") return on ? "Sbloccata" : "Bloccata";
   if (t === "allarme") return s === "triggered" ? "Scattato" : on ? "Attivo" : "Disattivato";
@@ -124,7 +135,7 @@ function effetto(e, cmd, valore) {
   else if (cmd === "imposta" && num(valore) !== null) {
     const v = num(valore);
     if (t === "luce") { a.luminosita = v; stato = v > 0 ? "on" : "off"; }
-    else if (t === "tapparella") { a.posizione = v; stato = v > 0 ? "open" : "closed"; }
+    else if (t === "tapparella") { a.posizione = v; stato = v > SOGLIA_CHIUSA ? "open" : "closed"; }
     else if (t === "ventilatore") { a.percentuale = v; stato = v > 0 ? "on" : "off"; }
     else if (t === "media") a.volume = v;
     else if (t === "clima") a.imposta = v;
@@ -148,11 +159,12 @@ export function disegnaCasa(h, contenitore, call, opz) {
   const testa = opz.senzaTitolo ? null : h("div", { class: "cs-testa" }, h("h1", { class: "cs-titolo", text: "Casa" }));
   const avviso = h("div", { class: "cs-err", role: "alert", hidden: true });
   const guardaBox = h("div", { class: "cs-guarda" });
+  const riepBox = h("div", { class: "cs-riepbox", hidden: true });
   const navBox = h("div", { class: "cs-segwrap" });
   const corpo = h("div", { class: "cs-corpo" });
   const livello = h("div", { class: "cs-livello" });
   svuota(contenitore);
-  [testa, avviso, guardaBox, navBox, corpo, livello].forEach((n) => { if (n) radice.appendChild(n); });
+  [testa, avviso, riepBox, guardaBox, navBox, corpo, livello].forEach((n) => { if (n) radice.appendChild(n); });
   contenitore.appendChild(radice);
 
   function mostraErrore(m) { errore = m || ""; avviso.hidden = !errore; avviso.textContent = errore; }
@@ -188,13 +200,184 @@ export function disegnaCasa(h, contenitore, call, opz) {
     return a;
   }
 
-  function tessera(e) {
+  /* ---- Gruppi, riepiloghi, stanze comprimibili --------------------------------------------- */
+  const aperte = new Map();           // stanza -> true/false scelto dall'utente (vince sul default)
+  const timerStep = new Map();        // id -> timer del +/- del clima (invio dopo una breve pausa)
+  const valStep = new Map();          // id -> valore in attesa
+  const attivita = (s) => (s.entita || []).filter((e) => !soloLettura(e) && attiva(e)).length;
+  const stanzaAperta = (s, ordinate) => {
+    if (aperte.has(s.nome)) return aperte.get(s.nome);
+    if (filtro !== null || ordinate.length <= 3) return true;
+    return ordinate.slice(0, 2).includes(s);   // le due stanze piu' attive restano aperte, le altre si aprono con un tocco
+  };
+  const plurale = (n, uno, molti) => n + " " + (n === 1 ? uno : molti);
+
+  function riepilogoStanza(s) {
+    const ent = s.entita || [], parti = [];
+    const luci = ent.filter((e) => tipoDi(e) === "luce");
+    if (luci.length) { const n = luci.filter(attiva).length; parti.push(n ? (n === 1 ? "1 luce accesa" : n + " luci accese") : "luci spente"); }
+    const temp = ent.map((e) => (tipoDi(e) === "clima" ? tempAttuale(e) : (tipoDi(e) === "sensore" && /°c|celsius/i.test(String(att(e).unita || att(e).unit_of_measurement || "")) ? num(e.stato) : null))).find((v) => v !== null && v !== undefined);
+    if (temp !== undefined && temp !== null) parti.push(fmt(temp) + "°C");
+    const tap = ent.filter((e) => tipoDi(e) === "tapparella");
+    if (tap.length) {
+      const ap = tap.filter(attiva);
+      if (!ap.length) parti.push(tap.length === 1 ? "tapparella chiusa" : "tapparelle chiuse");
+      else { const ps = ap.map(posizione).filter((v) => v !== null); const m = ps.length ? Math.round(ps.reduce((x, y) => x + y, 0) / ps.length) : 100;
+        parti.push((tap.length === 1 ? "tapparella aperta" : "tapparelle aperte") + (m < 100 ? " al " + m + "%" : "")); }
+    }
+    const fin = ent.filter((e) => tipoDi(e) === "finestra" && attiva(e)).length;
+    if (fin) parti.push(plurale(fin, "finestra aperta", "finestre aperte"));
+    return parti.join(" · ") || plurale(ent.length, "dispositivo", "dispositivi");
+  }
+
+  const GRUPPI = [["luce", "Luci"], ["tapparella", "Tapparelle"], ["clima", "Clima"], ["media", "Media"], ["presa", "Prese e ventilatori"], ["ventilatore", "Prese e ventilatori"],
+    ["serratura", "Sicurezza e aperture"], ["allarme", "Sicurezza e aperture"], ["garage", "Sicurezza e aperture"], ["porta", "Sicurezza e aperture"], ["finestra", "Sicurezza e aperture"], ["sensore", "Misure"]];
+  function gruppiDi(s) {
+    const out = [];
+    for (const [tipo, nome] of GRUPPI) {
+      const es = (s.entita || []).filter((e) => tipoDi(e) === tipo && !soloLettura(e)); if (!es.length) continue;
+      let g = out.find((x) => x.nome === nome); if (!g) { g = { nome, entita: [] }; out.push(g); }
+      g.entita.push(...es);
+    }
+    return out;
+  }
+
+  /* ---- Sensori = DATI (etichetta + valore, niente pulsanti), legati alla stanza o al dispositivo a cui appartengono ---- */
+  const PAROLE_VUOTE = new Set(["sensore", "sensori", "temperatura", "umidita", "batteria", "consumo", "consumi", "potenza", "energia", "finestra", "porta", "contatto", "stato", "livello", "della", "dello", "delle", "del", "nel", "nella"]);
+  const parole = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !PAROLE_VUOTE.has(w));
+  const unitaDi = (e) => String(att(e).unita || att(e).unit_of_measurement || "");
+  const classeDi = (e) => String(att(e).classe || att(e).device_class || "").toLowerCase();
+  function genereDato(e) {
+    const t = tipoDi(e), u = unitaDi(e), c = classeDi(e), n = String(e.nome || "").toLowerCase();
+    if (t === "finestra") return "finestra";
+    if (t === "porta") return "porta";
+    if (c === "battery" || /batteria/.test(n)) return "batteria";
+    if (c === "temperature" || /°c|celsius/i.test(u) || /temperatura/.test(n)) return "temperatura";
+    if (c === "humidity" || /umidit/.test(n)) return "umidita";
+    if (c === "power" || c === "energy" || /^(w|kw|kwh|wh)$/i.test(u) || /consum|potenza|energia/.test(n)) return "consumo";
+    return "altro";
+  }
+  const ETICHETTA_DATO = { finestra: "Finestra", porta: "Porta", batteria: "Batteria", temperatura: "Temp.", umidita: "Umidità", consumo: "Consumo" };
+  const etichettaDato = (e, stanza, sulDispositivo) => {
+    const g = genereDato(e);
+    if (g === "temperatura" || g === "umidita") return ETICHETTA_DATO[g];
+    if (g === "finestra" || g === "porta") return parole(e.nome).filter((w) => !parole(stanza).includes(w)).length ? e.nome : ETICHETTA_DATO[g];
+    return sulDispositivo && ETICHETTA_DATO[g] ? ETICHETTA_DATO[g] : e.nome;   // sul dispositivo basta «Batteria»; tra le Misure serve il nome intero
+  };
+  /* Divide le entita' di una stanza: dispositivi (con le loro misure) + misure di stanza + misure senza padrone. */
+  function misureDi(s) {
+    const ent = s.entita || [], dispositivi = ent.filter((e) => !soloLettura(e)), misure = ent.filter(soloLettura);
+    const perDisp = new Map(), stanza = [], libere = [];
+    const nomiStanza = parole(s.nome);
+    const aggiungi = (d, m) => { if (!perDisp.has(d.id)) perDisp.set(d.id, []); perDisp.get(d.id).push(m); };
+    const tapp = dispositivi.filter((e) => tipoDi(e) === "tapparella"), clima = dispositivi.filter((e) => tipoDi(e) === "clima");
+    for (const m of misure) {
+      const g = genereDato(m);
+      if (g === "temperatura" || g === "umidita") { stanza.push(m); if (clima.length === 1) aggiungi(clima[0], m); continue; }
+      // dispositivo con lo stesso nome (prefisso/parole in comune, tolto il nome della stanza)
+      const pm = parole(m.nome).filter((w) => !nomiStanza.includes(w));
+      let best = null, bs = 0;
+      for (const d of dispositivi) { const c = parole(d.nome).filter((w) => pm.includes(w)).length; if (c > bs) { bs = c; best = d; } }
+      if (best) { aggiungi(best, m); continue; }
+      if ((g === "finestra" || g === "porta") && tapp.length === 1) { aggiungi(tapp[0], m); continue; }
+      libere.push(m);
+    }
+    return { perDisp, stanza, libere };
+  }
+  function valoreDato(m) { const v = testoStato(m); return /^(Aperta|Rilevato)$/.test(v) ? v : v; }
+  function chipDato(m, stanzaNome, sulDispositivo) {
+    const l = etichettaDato(m, stanzaNome, sulDispositivo), v = valoreDato(m), g = genereDato(m);
+    const aperto = (g === "finestra" || g === "porta") && attiva(m);
+    return h("span", { class: "cs-dato" + (aperto ? " att" : ""), role: "group", "aria-label": l + ": " + v },
+      h("span", { class: "cs-d-l", text: l }), h("span", { class: "cs-d-v", text: v }));
+  }
+  const misureAperte = new Set();
+
+  function riepilogoCasa() {
+    const tutte = []; for (const s of (dati && dati.stanze) || []) tutte.push(...(s.entita || []));
+    const luci = tutte.filter((e) => tipoDi(e) === "luce"), lAcc = luci.filter(attiva).length;
+    const fin = tutte.filter((e) => tipoDi(e) === "finestra" && attiva(e)).length;
+    const temps = tutte.map((e) => (tipoDi(e) === "clima" ? tempAttuale(e) : (tipoDi(e) === "sensore" && /°c|celsius/i.test(String(att(e).unita || att(e).unit_of_measurement || "")) ? num(e.stato) : null))).filter((v) => v !== null && v !== undefined);
+    const voci = [];
+    if (luci.length) voci.push({ v: lAcc + "/" + luci.length, l: "luci accese", on: lAcc > 0 });
+    if (tutte.some((e) => tipoDi(e) === "finestra")) voci.push({ v: String(fin), l: fin === 1 ? "finestra aperta" : "finestre aperte", on: fin > 0 });
+    if (temps.length) voci.push({ v: fmt(temps.reduce((x, y) => x + y, 0) / temps.length) + "°", l: "temp. media", on: false });
+    const chi = dati && Array.isArray(dati.in_casa) ? dati.in_casa : null;
+    if (chi) voci.push({ v: chi.length ? String(chi.length) : "0", l: chi.length ? (chi.length === 1 ? "in casa: " + chi[0] : "in casa: " + chi.slice(0, 2).join(", ") + (chi.length > 2 ? "…" : "")) : "nessuno in casa", on: chi.length > 0 });
+    return voci;
+  }
+  const bersagli = (tipo, cmd) => {
+    const out = []; for (const s of (dati && dati.stanze) || []) for (const e of s.entita || []) {
+      if (tipoDi(e) !== tipo || soloLettura(e) || e.sensibile) continue;
+      if (cmd === "spegni" && attiva(e)) out.push(e.id);
+      if (cmd === "chiudi" && attiva(e)) out.push(e.id);
+    }
+    return out;
+  };
+  function disegnaRiepilogo() {
+    svuota(riepBox);
+    if (!dati || !dati.stanze.length) { riepBox.hidden = true; return; }
+    riepBox.hidden = false;
+    const voci = riepilogoCasa();
+    if (voci.length) riepBox.appendChild(h("div", { class: "cs-riep", role: "group", "aria-label": "Riepilogo della casa" },
+      ...voci.map((x) => h("div", { class: "cs-stat" + (x.on ? " on" : "") }, h("div", { class: "cs-stat-v", text: x.v }), h("div", { class: "cs-stat-l", text: x.l })))));
+    const azioni = [["luce", "spegni", "Spegni tutte le luci"], ["tapparella", "chiudi", "Chiudi tutte le tapparelle"]];
+    const bs = azioni.map(([tipo, cmd, et]) => { const ids = bersagli(tipo, cmd);
+      return h("button", { type: "button", class: "cs-rapido", text: et, disabled: ids.length ? null : true, "aria-label": et + (ids.length ? " (" + ids.length + ")" : ": niente da fare"),
+        onclick: () => { foglio = { tipo: "massa", ids, cmd, nomeTipo: tipo }; disegnaFoglio(); } }); });
+    riepBox.appendChild(h("div", { class: "cs-rapidi" }, ...bs));
+  }
+
+  /* ---- Una riga per dispositivo: tocco = azione, tapparelle/luci con cursore, clima con +/- ---- */
+  function cursore(e, reg, etichetta) {
+    const lab = h("span", { class: "cs-sl-val", text: reg.testo(reg.valore) });
+    const inp = h("input", { type: "range", class: "cs-range", min: reg.min, max: reg.max, step: reg.passo, "aria-label": etichetta + " " + e.nome });
+    inp.value = String(reg.valore);
+    inp.addEventListener("input", () => { const v = num(inp.value); if (v !== null) lab.textContent = reg.testo(v); });
+    inp.addEventListener("change", () => { const v = num(inp.value); if (v !== null) esegui(e.id, "imposta", v); });   // si invia al rilascio, non a ogni pixel
+    return { lab, inp };
+  }
+  const mini = (testo, aria, fn) => h("button", { type: "button", class: "cs-mini", text: testo, "aria-label": aria, onclick: fn });
+
+  function extra(e, statoEl) {
+    const t = tipoDi(e), reg = regolazione(e);
+    if (!reg || soloLettura(e) || e.sensibile) return null;
+    if (t === "tapparella") {
+      const { lab, inp } = cursore(e, reg, "Posizione");
+      inp.addEventListener("input", () => { const v = num(inp.value); if (v !== null && statoEl) statoEl.textContent = v <= 0 ? "Chiusa" : v <= SOGLIA_CHIUSA ? "Chiusa (" + Math.round(v) + "%)" : v >= 100 ? "Aperta" : "Aperta " + Math.round(v) + "%"; });
+      return h("div", { class: "cs-extra" },
+        h("div", { class: "cs-sl" }, h("span", { class: "cs-sl-et", text: "Chiusa" }), inp, h("span", { class: "cs-sl-et", text: "Aperta" })),
+        h("div", { class: "cs-mini-riga" }, mini("Chiudi", "Chiudi " + e.nome + " del tutto", () => esegui(e.id, "chiudi")), mini("50%", "Porta " + e.nome + " al 50%", () => esegui(e.id, "imposta", 50)),
+          mini("Apri", "Apri " + e.nome + " del tutto", () => esegui(e.id, "apri"))));
+    }
+    if (t === "luce") {
+      if (!attiva(e)) return null;     // da spenta basta il tocco: il cursore compare quando e' accesa
+      const { lab, inp } = cursore(e, reg, "Luminosità");
+      return h("div", { class: "cs-extra" }, h("div", { class: "cs-sl" }, h("span", { class: "cs-sl-et", text: "Luminosità" }), inp, lab));
+    }
+    if (t === "clima") {
+      const val = h("span", { class: "cs-step-v", text: "Imposta " + reg.testo(reg.valore) });
+      const cambia = (d) => {
+        const cur = valStep.has(e.id) ? valStep.get(e.id) : reg.valore;
+        const nv = Math.min(reg.max, Math.max(reg.min, Math.round((cur + d) * 2) / 2));
+        valStep.set(e.id, nv); val.textContent = "Imposta " + reg.testo(nv);
+        if (timerStep.has(e.id)) clearTimeout(timerStep.get(e.id));
+        timerStep.set(e.id, setTimeout(() => { timerStep.delete(e.id); const v = valStep.get(e.id); valStep.delete(e.id); if (v !== undefined) esegui(e.id, "imposta", v); }, 700));
+      };
+      return h("div", { class: "cs-extra" }, h("div", { class: "cs-step", role: "group", "aria-label": "Temperatura impostata " + e.nome },
+        mini("−", "Diminuisci la temperatura di " + e.nome, () => cambia(-0.5)), val, mini("+", "Aumenta la temperatura di " + e.nome, () => cambia(0.5))));
+    }
+    return null;
+  }
+
+  function tessera(e, misure, stanzaNome) {
     const t = tipoDi(e), on = attiva(e), sola = soloLettura(e);
-    const cls = "cs-tessera" + (on ? " on" : "") + (sola ? " lettura" : "") + (occupati.has(e.id) ? " occ" : "");
-    const testoBlocco = [h("span", { class: "cs-nome", text: e.nome }), h("span", { class: "cs-stato", text: testoStato(e) })];
+    const cls = "cs-riga" + (on ? " on" : "") + (sola ? " lettura" : "") + (occupati.has(e.id) ? " occ" : "");
+    const statoEl = h("span", { class: "cs-stato", text: testoStato(e) });
+    const testoBlocco = [h("span", { class: "cs-nome", text: e.nome }), statoEl];
     if (sola) {
       return h("div", { class: cls, role: "group", "aria-label": NOMI_TIPO[t] + " " + e.nome + ", " + testoStato(e) },
-        h("span", { class: "cs-ico" }, icona(t)), h("span", { class: "cs-testi" }, ...testoBlocco));
+        h("div", { class: "cs-riga-t" }, h("span", { class: "cs-ico" }, icona(t)), h("span", { class: "cs-testi" }, ...testoBlocco)));
     }
     const reg = regolazione(e), cmd = comandoTocco(e);
     const azione = () => {
@@ -215,18 +398,47 @@ export function disegnaCasa(h, contenitore, call, opz) {
     const bTesto = h("button", { type: "button", class: "cs-testi", "aria-label": descrizione(e), "aria-pressed": !cmd ? null : (on ? "true" : "false") }, ...testoBlocco);
     lega(bIco, apreFoglio ? () => apriRegola(e.id) : azione);
     lega(bTesto, azione);
-    return h("div", { class: cls }, bIco, bTesto);
+    const ex = extra(e, statoEl);
+    const dati_ = misure && misure.length ? h("div", { class: "cs-dati cs-dati-riga" }, ...misure.map((m) => chipDato(m, stanzaNome, true))) : null;
+    return h("div", { class: cls }, h("div", { class: "cs-riga-t" }, bIco, bTesto), dati_, ex);
   }
 
   function render() {
     svuota(corpo);
-    const stanze = ((dati && dati.stanze) || []).filter((s) => (s.entita || []).length && (filtro === null || s.nome === filtro));
-    for (const s of stanze) {
-      corpo.appendChild(h("section", { class: "cs-sez", "aria-label": s.nome },
-        h("h2", { class: "cs-stanza", text: s.nome }),
-        h("div", { class: "cs-griglia" }, ...s.entita.map(tessera))));
+    const tutte = ((dati && dati.stanze) || []).filter((s) => (s.entita || []).length);
+    const ordinate = tutte.map((s, i) => ({ s, i, a: attivita(s) })).sort((x, y) => y.a - x.a || x.i - y.i).map((x) => x.s);
+    for (const s of ordinate.filter((x) => filtro === null || x.nome === filtro)) {
+      const aperta = stanzaAperta(s, ordinate), n = attivita(s);
+      const id = "cs-st-" + s.nome.replace(/[^a-z0-9]+/gi, "-").toLowerCase();
+      const testa = h("button", { type: "button", class: "cs-st-testa", "aria-expanded": aperta ? "true" : "false", "aria-controls": id, "aria-label": s.nome + ", " + riepilogoStanza(s) + (aperta ? ". Tocca per comprimere." : ". Tocca per aprire."),
+        onclick: () => { aperte.set(s.nome, !aperta); render(); } },
+        h("span", { class: "cs-st-ico" + (n ? " on" : "") }, icona(stanzaIcona(s))),
+        h("span", { class: "cs-st-tt" }, h("span", { class: "cs-stanza", text: s.nome }), h("span", { class: "cs-st-rie", text: riepilogoStanza(s) })),
+        h("span", { class: "cs-chev" + (aperta ? " su" : ""), "aria-hidden": "true", text: "›" }));
+      const md = misureDi(s);
+      const card = h("section", { class: "cs-card", "aria-label": s.nome }, testa);
+      if (md.stanza.length) card.appendChild(h("div", { class: "cs-dati cs-dati-testa" }, ...md.stanza.slice(0, 4).map((m) => chipDato(m, s.nome))));
+      if (aperta) {
+        const gr = gruppiDi(s);
+        const corpoS = h("div", { class: "cs-st-corpo", id },
+          ...gr.map((g) => h("div", { class: "cs-gruppo", role: "group", "aria-label": g.nome }, h("h3", { class: "cs-gr-t", text: g.nome }), h("div", { class: "cs-righe" }, ...g.entita.map((e) => tessera(e, md.perDisp.get(e.id), s.nome))))));
+        if (md.libere.length) {
+          const aperto = misureAperte.has(s.nome) || !gr.length;
+          corpoS.appendChild(h("div", { class: "cs-gruppo cs-misure" },
+            h("button", { type: "button", class: "cs-misure-t", "aria-expanded": aperto ? "true" : "false", "aria-label": "Misure di " + s.nome + ", " + md.libere.length + (aperto ? ". Tocca per comprimere." : ". Tocca per mostrare."),
+              onclick: () => { if (misureAperte.has(s.nome)) misureAperte.delete(s.nome); else misureAperte.add(s.nome); render(); } },
+              h("span", { class: "cs-gr-t", text: "Misure (" + md.libere.length + ")" }), h("span", { class: "cs-chev" + (aperto ? " su" : ""), "aria-hidden": "true", text: "›" })),
+            aperto ? h("div", { class: "cs-dati cs-dati-elenco" }, ...md.libere.map((m) => chipDato(m, s.nome))) : null));
+        }
+        card.appendChild(corpoS);
+      }
+      corpo.appendChild(card);
     }
-    disegnaFoglio();
+    disegnaRiepilogo(); disegnaFoglio();
+  }
+  function stanzaIcona(s) {
+    const ts = (s.entita || []).map(tipoDi);
+    return ts.includes("luce") ? "luce" : ts.includes("clima") ? "clima" : ts.includes("tapparella") ? "tapparella" : ts.includes("media") ? "media" : "finestra";
   }
 
   function vuoto() {
@@ -301,6 +513,7 @@ export function disegnaCasa(h, contenitore, call, opz) {
   function disegnaFoglio() {
     svuota(livello);
     if (!foglio) return;
+    if (foglio.tipo === "massa") { disegnaFoglioMassa(); return; }
     const e = trova(foglio.id); if (!e) { foglio = null; return; }
     const t = tipoDi(e);
     const intest = h("div", { class: "cs-f-testa" },
@@ -334,6 +547,18 @@ export function disegnaCasa(h, contenitore, call, opz) {
     if (primoBtn && primoBtn.focus) primoBtn.focus();
   }
 
+  function disegnaFoglioMassa() {
+    const { ids, cmd, nomeTipo } = foglio;
+    const nome = nomeTipo === "luce" ? (ids.length === 1 ? "luce" : "luci") : (ids.length === 1 ? "tapparella" : "tapparelle");
+    const q = (cmd === "spegni" ? "Spegnere " : "Chiudere ") + (ids.length === 1 ? "1 " : ids.length + " ") + nome + "?";
+    const conf = h("button", { type: "button", class: "cs-btn", text: "Conferma", "aria-label": "Conferma: " + q,
+      onclick: async () => { const lista = ids.slice(); chiudiFoglio(); for (const id of lista) await esegui(id, cmd); } });
+    const f = h("div", { class: "cs-foglio", role: "dialog", "aria-modal": "true", "aria-label": q }, h("div", { class: "cs-maniglia" }),
+      h("p", { class: "cs-f-testo", text: q }), conf, h("button", { type: "button", class: "cs-btn sec", text: "Annulla", onclick: chiudiFoglio }));
+    livello.appendChild(h("div", { class: "cs-vela", onclick: chiudiFoglio })); livello.appendChild(f);
+    if (conf.focus) conf.focus();
+  }
+
   /* ---- Caricamento ---- */
   async function ricarica() {
     mostraErrore("");
@@ -341,6 +566,7 @@ export function disegnaCasa(h, contenitore, call, opz) {
     try {
       const r = await call("casa_home");
       dati = r && typeof r === "object" ? r : { vuota: true, stanze: [] };
+      NOTTE = vero(dati.notte);
       if (!Array.isArray(dati.stanze)) dati.stanze = [];
       if (opz.salvaCopia && !dati.vuota) { try { opz.salvaCopia(dati); } catch (e) { /* ignora */ } }
     } catch (err) {
@@ -381,19 +607,61 @@ export const CSS_CASA = `
 .cs-segb{position:relative;flex:0 0 auto;height:28px;min-width:64px;padding:0 14px;border:0;border-radius:7px;background:transparent;color:var(--text);font:inherit;font-size:calc(13px * var(--ts,1));font-weight:500;line-height:28px;white-space:nowrap}
 .cs-segb::before{content:"";position:absolute;left:0;right:0;top:-8px;bottom:-8px}
 .cs-segb.on{background:var(--card);color:var(--text);font-weight:600;box-shadow:0 0 0 .5px var(--sep)}
-.cs-stanza{margin:18px 0 10px;font-size:calc(20px * var(--ts,1));font-weight:700;letter-spacing:-.01em}
-.cs-griglia{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.cs-tessera{--t-fg:var(--text);--t-sub:var(--sub);display:flex;flex-direction:column;justify-content:space-between;min-height:108px;padding:10px 12px 12px;border-radius:20px;background:color-mix(in srgb,var(--sub) 16%,var(--bg));color:var(--t-fg);-webkit-touch-callout:none}
-.cs-tessera.on{background:var(--card);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--accent) 45%,transparent)}
-.cs-tessera.lettura,.cs-tessera.lettura.on{background:color-mix(in srgb,var(--sub) 10%,var(--bg));box-shadow:none}
-.cs-tessera.occ{opacity:.7}
-.cs-tessera button{border:0;background:transparent;color:inherit;text-align:left;padding:0;margin:0;font:inherit;-webkit-tap-highlight-color:transparent}
-.cs-ico{display:flex;align-items:center;justify-content:flex-start;min-width:44px;min-height:44px;width:44px;height:44px;color:var(--sub)}
-.cs-tessera.on .cs-ico{color:var(--accent)}
-.cs-testi{display:flex;flex-direction:column;gap:2px;min-height:44px;justify-content:flex-end;width:100%}
-.cs-nome{font-size:calc(15px * var(--ts,1));font-weight:600;line-height:1.2;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.cs-riepbox{margin:8px 0 4px}
+.cs-riep{display:grid;grid-template-columns:repeat(auto-fit,minmax(72px,1fr));gap:8px}
+.cs-stat{padding:8px 10px}
+.cs-stat{background:var(--card);border-radius:16px;padding:10px 12px;min-width:0}
+.cs-stat-v{font-size:calc(22px * var(--ts,1));font-weight:800;letter-spacing:-.02em;line-height:1.1}
+.cs-stat.on .cs-stat-v{color:var(--accent)}
+.cs-stat-l{margin-top:2px;font-size:calc(12px * var(--ts,1));color:var(--sub);line-height:1.25;overflow:hidden;text-overflow:ellipsis}
+.cs-rapidi{display:flex;gap:8px;margin-top:8px}
+.cs-rapido{flex:1 1 0;min-height:44px;padding:8px 10px;border:0;border-radius:12px;background:var(--tint-bg);color:var(--tint-fg);font:inherit;font-size:calc(14px * var(--ts,1));font-weight:600;line-height:1.2}
+.cs-rapido:disabled{opacity:.45}
+.cs-card{background:var(--card);border-radius:20px;margin:12px 0;overflow:hidden}
+.cs-st-testa{display:flex;align-items:center;gap:12px;width:100%;min-height:64px;padding:10px 14px;border:0;background:transparent;color:inherit;font:inherit;text-align:left;-webkit-tap-highlight-color:transparent}
+.cs-st-ico{display:inline-flex;align-items:center;justify-content:center;flex:0 0 44px;width:44px;height:44px;border-radius:14px;background:color-mix(in srgb,var(--sub) 16%,var(--bg));color:var(--sub)}
+.cs-st-ico.on{background:var(--tint-bg);color:var(--accent)}
+.cs-st-ico svg{width:24px;height:24px}
+.cs-st-tt{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.cs-stanza{font-size:calc(18px * var(--ts,1));font-weight:700;letter-spacing:-.01em}
+.cs-st-rie{font-size:calc(13px * var(--ts,1));color:var(--sub);line-height:1.3}
+.cs-chev{flex:0 0 auto;font-size:26px;line-height:1;color:var(--sub);transition:transform .15s}
+.cs-chev.su{transform:rotate(90deg)}
+.cs-st-corpo{padding:0 14px 8px}
+.cs-gruppo{margin-top:4px}
+.cs-gr-t{margin:10px 0 2px;font-size:calc(12px * var(--ts,1));font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--sub)}
+.cs-riga{--t-fg:var(--text);--t-sub:var(--sub);padding:6px 0;border-top:.5px solid var(--sep);color:var(--t-fg)}
+.cs-righe .cs-riga:first-child{border-top:0}
+.cs-riga.occ{opacity:.7}
+.cs-riga button{border:0;background:transparent;color:inherit;text-align:left;padding:0;margin:0;font:inherit;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
+.cs-riga-t{display:flex;align-items:center;gap:10px}
+.cs-ico{display:flex;align-items:center;justify-content:center;flex:0 0 44px;width:44px;height:44px;color:var(--sub)}
+.cs-ico svg{width:26px;height:26px}
+.cs-riga.on .cs-ico{color:var(--accent)}
+.cs-testi{display:flex;flex-direction:column;gap:1px;min-height:44px;justify-content:center;flex:1;min-width:0}
+.cs-nome{font-size:calc(15px * var(--ts,1));font-weight:600;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cs-stato{font-size:calc(13px * var(--ts,1));color:var(--t-sub)}
-.cs-tessera.on .cs-stato{color:var(--tint-fg)}
+.cs-riga.on .cs-stato{color:var(--tint-fg)}
+.cs-dati{display:flex;flex-wrap:wrap;gap:6px 8px}
+.cs-dati-testa{padding:0 14px 10px 70px;margin-top:-2px}
+.cs-dati-riga{padding:0 0 6px 54px}
+.cs-dati-elenco{padding:2px 0 8px}
+.cs-dato{display:inline-flex;align-items:baseline;gap:6px;font-size:calc(12px * var(--ts,1));color:var(--sub);background:color-mix(in srgb,var(--sub) 12%,var(--bg));border-radius:8px;padding:3px 8px;pointer-events:none;-webkit-user-select:none;user-select:none}
+.cs-d-v{font-weight:700;color:var(--text)}
+.cs-dato.att .cs-d-v{color:var(--warn-fg)}
+.cs-misure-t{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:44px;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:left}
+.cs-misure-t .cs-gr-t{margin:0}
+.cs-extra{padding:0 0 6px 54px}
+.cs-sl{display:flex;align-items:center;gap:8px}
+.cs-sl .cs-range{flex:1;min-width:0;margin:0}
+.cs-sl-et,.cs-sl-val{flex:0 0 auto;font-size:calc(12px * var(--ts,1));color:var(--sub)}
+.cs-sl-val{font-weight:700;color:var(--text);min-width:3.2em;text-align:right}
+.cs-mini-riga{display:flex;gap:8px;align-items:center;margin-top:2px}
+.cs-mini-riga .cs-sl-val{margin-left:auto}
+.cs-riga .cs-mini{min-width:56px;min-height:44px;padding:0 12px;border-radius:12px;background:var(--tint-bg);color:var(--tint-fg);font-size:calc(14px * var(--ts,1));font-weight:600;text-align:center}
+.cs-step{display:flex;align-items:center;gap:8px}
+.cs-step-v{flex:1;text-align:center;font-size:calc(15px * var(--ts,1));font-weight:700}
+.cs-step .cs-mini{min-width:56px;font-size:calc(22px * var(--ts,1));line-height:1}
 .cs-vuoto{text-align:center;padding:48px 16px}
 .cs-vuoto-ico{display:inline-flex;color:var(--accent);margin-bottom:8px}
 .cs-vuoto-t{margin:0 0 6px;font-size:calc(18px * var(--ts,1));font-weight:700}

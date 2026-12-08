@@ -4909,6 +4909,17 @@ class AssistentePanel extends HTMLElement {
     if (!sez) {
       const daControllare = elenco.filter((x) => !okServ(x)).length;
       const gruppo = (titolo, ...righe) => b.appendChild(h("section", { class: "sec" }, h("div", { class: "eyebrow", text: titolo }), h("div", { class: "list" }, righe)));
+      // Automazioni della casa (motori di Home Assistant): in cima e ben visibile; compare solo se il modulo c'e'
+      const listaAuto = h("div", { class: "list" });
+      const secAuto = h("section", { class: "sec", style: "display:none" }, h("div", { class: "eyebrow", text: "Automazioni" }), listaAuto);
+      b.appendChild(secAuto);
+      if (EXTRA && EXTRA.caricaAutomazioni) EXTRA.caricaAutomazioni().then((M) => {
+        const fn = M && M.apriAutomazioni;   // lio_extra_automazioni.js: apriAutomazioni(p, h)
+        if (typeof fn !== "function") return;
+        if (M.CSS && !this._cssAuto) { this._cssAuto = true; const st = document.createElement("style"); st.textContent = M.CSS; this.shadowRoot.appendChild(st); }
+        listaAuto.appendChild(this._impRiga("casa", "#A87B0B", "Automazioni della casa", "", () => { Promise.resolve(fn(this, h)).catch(() => this._toast("Non riesco ad aprire le automazioni adesso.")); }));
+        secAuto.style.display = "";
+      }, () => {});
       // 1) Lio: cosa fa, cosa ricorda, come ti avvisa
       const rLio = this._impRiga("lampo", "var(--accent)", "Centro di Lio", "", () => this._apriCentro());
       { const gen0 = this._gen; LETTURA.then((L) => (L ? L.elencoProposte((c, a) => this.call(c, a)) : null)).then((r) => { if (r && gen0 === this._gen && r.voci.length) rLio._v.textContent = String(r.voci.length); }, () => {}); }
