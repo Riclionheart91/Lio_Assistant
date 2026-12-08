@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <script>
 /* iPhone (PWA): la finestra può risultare più corta dello schermo; porta l'app fino al bordo fisico */
-(function(){function f(){try{var st=navigator.standalone||matchMedia('(display-mode: standalone)').matches;var h=innerHeight;if(st&&innerHeight>innerWidth&&screen.height>h&&screen.height-h<120)h=screen.height;document.documentElement.style.setProperty('--app-h',h+'px')}catch(e){}}f();addEventListener('resize',f);addEventListener('orientationchange',function(){setTimeout(f,200)});})();
+(function(){function f(){try{var st=navigator.standalone||matchMedia('(display-mode: standalone)').matches;var h=innerHeight;if(st&&innerHeight>innerWidth&&screen.height>300&&Math.abs(screen.height-h)<160)h=screen.height;document.documentElement.style.setProperty('--app-h',h+'px')}catch(e){}}f();addEventListener('resize',f);addEventListener('orientationchange',function(){setTimeout(f,200)});})();
 </script>
 <style>
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
