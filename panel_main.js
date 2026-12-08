@@ -5141,6 +5141,14 @@ class AssistentePanel extends HTMLElement {
     }
     if (sez === "copie" || sez === "cloud") {
       this._sezioneCopie(b);
+      // Archivio in rete (SMB): cartella condivisa del Raspberry, in sola lettura (modulo caricato solo qui)
+      const boxSmb = h("div", { class: "sec" });
+      b.appendChild(boxSmb);
+      if (EXTRA && EXTRA.caricaSmb) EXTRA.caricaSmb().then((M) => {
+        if (!M || typeof M.montaSmb !== "function") return;
+        if (M.CSS && !this._cssSmb) { this._cssSmb = true; const st = document.createElement("style"); st.textContent = M.CSS; this.shadowRoot.appendChild(st); }
+        M.montaSmb(this, h, boxSmb);
+      }, () => {});
       // Google Drive, OneDrive e MEGA: stato, collegamento, spazio e risparmio (modulo caricato solo qui)
       const boxCloud = h("div", { class: "sec" });
       b.appendChild(boxCloud);
