@@ -4,7 +4,7 @@
 
 const AMBITI = [".page:has(> .pratica-fondo)", ".page:has([aria-label=\"Apri le bollette\"])"];
 const REGOLE = [
-  [":scope", "padding:12px 16px 24px;gap:20px"],
+  [":scope", "padding:12px 16px calc(var(--fondo-barra,0px) + 16px);gap:20px"],
   [".dec:empty,.sec:empty", "display:none"],
   /* titoli di sezione: piccoli, maiuscoli, grigi, sopra il gruppo */
   [".sec > .eyebrow,.dec > .eyebrow", "font-size:calc(13px * var(--ts,1));font-weight:400;letter-spacing:.01em;line-height:18px;color:var(--sub);text-transform:uppercase;padding:0 16px"],

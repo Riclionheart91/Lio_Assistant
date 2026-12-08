@@ -6,13 +6,15 @@
 (function altezzaApp() {
   const f = () => {
     try {
-      const st = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
+      /* niente test su "standalone": sull'iPhone non è affidabile (la finestra può risultare più alta di 70 pt dello schermo);
+         su touch in verticale l'altezza vera è quella dello schermo */
+      const touch = matchMedia("(pointer:coarse)").matches || navigator.maxTouchPoints > 0;
       let h = innerHeight;
-      if (st && innerHeight > innerWidth && screen.height > 300 && Math.abs(screen.height - h) < 200) h = screen.height;
+      if (touch && innerHeight > innerWidth && screen.height > 300 && Math.abs(screen.height - h) < 200) h = screen.height;
       document.documentElement.style.setProperty("--app-h", h + "px");
     } catch (e) { /* ignora */ }
   };
-  f(); addEventListener("resize", f); addEventListener("orientationchange", () => setTimeout(f, 200));
+  f(); addEventListener("resize", f); addEventListener("orientationchange", () => setTimeout(f, 200)); addEventListener("pageshow", f); addEventListener("visibilitychange", f);
 })();
 const v = new URL(import.meta.url).search;
 const { creaAuth, creaHass } = await import("./lio_ha.js" + v);
