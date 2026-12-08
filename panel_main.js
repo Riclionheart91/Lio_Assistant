@@ -5052,6 +5052,12 @@ class AssistentePanel extends HTMLElement {
       b.appendChild(h("section", { class: "sec" }, h("div", { class: "eyebrow", text: "Zona delicata" }),
         h("div", { class: "list" }, this._impRiga("cestino", "#A52A1E", "Rimuovi la cartella Pratiche", "", () => this._rimuoviCartellaPratiche())),
         h("div", { class: "imp-foot", text: "Rimette in Posta in arrivo le mail della cartella Pratiche creata da Lio e poi la elimina. Chiede conferma." })));
+      if (this._ruoloMembro && this._esci) {   // persona con il suo Lio (codice personale): puo' uscire da questo telefono
+        b.appendChild(h("div", { class: "btn-row" }, h("button", { class: "btn danger", onclick: async () => {
+          const si = await this._conferma({ titolo: "Uscire da Lio?", conferma: "Esci", testo: "Per rientrare ti serve di nuovo il codice. I tuoi dati restano al sicuro nel tuo Lio." });
+          if (si && this._esci) this._esci();
+        } }, "Esci da Lio")));
+      }
       let ver = "";
       try { ver = new URL(import.meta.url).searchParams.get("v") || ""; } catch (e) { ver = ""; }
       b.appendChild(h("div", { class: "imp-foot", style: "text-align:center", text: "Versione del pannello " + (ver || "sconosciuta") }));
@@ -5144,7 +5150,7 @@ class AssistentePanel extends HTMLElement {
       // Archivio in rete (SMB): cartella condivisa del Raspberry, in sola lettura (modulo caricato solo qui)
       const boxSmb = h("div", { class: "sec" });
       b.appendChild(boxSmb);
-      if (EXTRA && EXTRA.caricaSmb) EXTRA.caricaSmb().then((M) => {
+      if (EXTRA && EXTRA.caricaSmb && !this._ruoloMembro) EXTRA.caricaSmb().then((M) => {
         if (!M || typeof M.montaSmb !== "function") return;
         if (M.CSS && !this._cssSmb) { this._cssSmb = true; const st = document.createElement("style"); st.textContent = M.CSS; this.shadowRoot.appendChild(st); }
         M.montaSmb(this, h, boxSmb);

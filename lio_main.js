@@ -127,20 +127,25 @@ function aggiungiIngressoCodice() {
     const r = await PART.provaAccesso({ url, codice, fetchFn: (u, o) => fetch(u, o) });
     vai.disabled = false;
     if (!r.ok) { err.textContent = r.errore; return; }
-    memoriaPart.salva(url, codice);
+    memoriaPart.salva(url, codice, r.ruolo);
     location.reload();
   });
   box.insertBefore(btn, document.getElementById("entra").nextSibling);
   box.insertBefore(form, btn.nextSibling);
 }
 async function partiPartner(dati) {
-  const hass = PART.creaHassPartner({ url: dati.url, codice: dati.codice, fetchFn: (u, o) => fetch(u, o), perso: () => { /* il codice resta: il messaggio dice di chiederne uno nuovo */ } });
+  let ruolo = dati.ruolo === "membro" ? "membro" : "partner";
+  try {   // il ruolo lo decide il server: se e' cambiato (partner -> membro) si aggiorna e si ricorda
+    const r = await PART.provaAccesso({ url: dati.url, codice: dati.codice, fetchFn: (u, o) => fetch(u, o) });
+    if (r.ok && r.ruolo && r.ruolo !== ruolo) { ruolo = r.ruolo; memoriaPart.salva(dati.url, dati.codice, ruolo); }
+  } catch (e) { /* senza rete vale il ruolo ricordato */ }
+  const hass = PART.creaHassPartner({ url: dati.url, codice: dati.codice, ruolo, fetchFn: (u, o) => fetch(u, o), perso: () => { /* il codice resta: il messaggio dice di chiederne uno nuovo */ } });
   await import("./panel_main.js" + (await suffissoCodice()));
   const el = document.createElement("assistente-panel");
   document.body.appendChild(el);
   el.narrow = window.innerWidth < 870;
   window.addEventListener("resize", () => { el.narrow = window.innerWidth < 870; });
-  PART.applicaRuoloPartner(el, () => { memoriaPart.esci(); location.reload(); });
+  (ruolo === "membro" ? PART.applicaRuoloMembro : PART.applicaRuoloPartner)(el, () => { memoriaPart.esci(); location.reload(); });
   el.hass = hass;
   registraServiceWorker();
 }

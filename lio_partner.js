@@ -9,6 +9,9 @@ export const MSG_SOLO_RICCARDO = "Solo Riccardo può cambiarlo.";
 /* comandi che il pannello puo' provare a mandare ma che il server rifiuta: li fermo prima (stesso messaggio) */
 export const SOLO_RICCARDO = new Set(["automazioni_applica", "automazioni_param_imposta", "automazioni_annulla", "automazioni_proponi",
   "casa_vista_imposta", "casa_salva", "casa_nuovi_cerca", "casa_nuovi", "casa_nuovi_aggiungi", "settings_set", "regola_salva"]);
+/* chi ha il SUO Lio (ruolo «membro»): le sole cose della Casa che restano di Riccardo; il resto (posta, soldi, impostazioni...) e' suo */
+export const SOLO_RICCARDO_MEMBRO = new Set(["automazioni_applica", "automazioni_param_imposta", "automazioni_annulla", "automazioni_proponi",
+  "casa_vista_imposta", "casa_salva", "casa_nuovi_cerca", "casa_nuovi", "casa_nuovi_aggiungi"]);
 export const INTERVALLO_VIVO_MS = 5000;
 
 export function normalizzaIndirizzo(t) {
@@ -26,13 +29,14 @@ export function codiceValido(t) { return /^([A-Z2-9]{4}-){5}[A-Z2-9]{4}$/.test(n
 export function creaMemoria(storage) {
   return {
     leggi() { try { const v = JSON.parse(storage.getItem(CHIAVE) || "null"); return v && v.url && v.codice ? v : null; } catch (e) { return null; } },
-    salva(url, codice) { try { storage.setItem(CHIAVE, JSON.stringify({ url, codice })); return true; } catch (e) { return false; } },
+    salva(url, codice, ruolo) { try { storage.setItem(CHIAVE, JSON.stringify({ url, codice, ruolo: ruolo === "membro" ? "membro" : "partner" })); return true; } catch (e) { return false; } },
     esci() { try { storage.removeItem(CHIAVE); } catch (e) { /* niente */ } },
   };
 }
 
 /* Finto "hass" del pannello. Le risposte tornano come eventi `assistente_reply` con lo stesso req_id. */
-export function creaHassPartner({ url, codice, fetchFn, perso, tempoMax = 25000 }) {
+export function creaHassPartner({ url, codice, fetchFn, perso, tempoMax = 25000, ruolo = "partner" }) {
+  const bloccati = ruolo === "membro" ? SOLO_RICCARDO_MEMBRO : SOLO_RICCARDO;
   const ascoltatori = [];
   let online = true;
   const consegna = (req_id, ok, data, error) => {
@@ -63,7 +67,7 @@ export function creaHassPartner({ url, codice, fetchFn, perso, tempoMax = 25000 
     },
     async callWS(msg) {
       const d = (msg && msg.event_data) || {};
-      if (SOLO_RICCARDO.has(d.cmd)) { Promise.resolve().then(() => consegna(d.req_id, false, null, MSG_SOLO_RICCARDO)); return {}; }
+      if (bloccati.has(d.cmd)) { Promise.resolve().then(() => consegna(d.req_id, false, null, MSG_SOLO_RICCARDO)); return {}; }
       parla(d.req_id, String(d.cmd || ""), d.args);
       return {};
     },
@@ -82,8 +86,14 @@ export async function provaAccesso({ url, codice, fetchFn }) {
     if (r.status === 401) return { ok: false, errore: "Codice non valido." };
     if (r.status === 429) return { ok: false, errore: "Troppi tentativi: riprova tra qualche minuto." };
     if (!r.ok || !d || !d.ok) return { ok: false, errore: "Lio non ha risposto come previsto: controlla l'indirizzo." };
-    return { ok: true, nome: d.data && d.data.nome };
+    return { ok: true, nome: d.data && d.data.nome, ruolo: (d.data && d.data.ruolo) || "partner" };
   } catch (e) { return { ok: false, errore: "Non riesco a raggiungere Lio a questo indirizzo. Sei collegata a Tailscale?" }; }
+}
+
+/* Ruolo «membro»: ha il suo Lio completo (posta, soldi, agenda, documenti, chat) e la Casa condivisa. Niente di Riccardo: il server decide. */
+export function applicaRuoloMembro(el, esci) {
+  el._ruoloMembro = true;
+  el._esci = esci;
 }
 
 /* Ruolo: una sola schermata (Casa) + Impostazioni ridotte, niente chat. `esci` toglie il codice dal telefono. */

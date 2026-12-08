@@ -18,7 +18,7 @@ export function quando(iso) {
   const t = new Date(iso);
   return !iso || isNaN(t) ? "mai" : due(t.getDate()) + "/" + due(t.getMonth() + 1) + " " + due(t.getHours()) + ":" + due(t.getMinutes());
 }
-export const ETICHETTE = { casa: "Casa", clima: "Clima", elettrodomestici: "Elettrodomestici", sicurezza: "Sicurezza", gatto: "Gatto" };
+export const ETICHETTE = { casa: "Casa", clima: "Clima", elettrodomestici: "Elettrodomestici", sicurezza: "Sicurezza", gatto: "Gatto", personale: "Le sue cose" };
 
 export async function copiaTesto(testo, W = globalThis) {
   try { await W.navigator.clipboard.writeText(testo); return true; } catch (e) { /* ripiego sotto */ }
@@ -66,12 +66,13 @@ export function apriPersone(p, h) {
           c.id === "sicurezza" ? h("div", { class: "pe-s", text: "Allarme, porte, telecamere: spenta di default." }) : null), s);
       });
       const tele = interruttore("Può comandare luci, clima e tapparelle", true);
+      const proprio = interruttore("Ha il suo Lio con dati propri", false);
       const crea = h("button", { class: "btn primary" }, "Crea e mostra il codice");
       crea.addEventListener("click", async () => {
         if (!nome.value.trim()) { p._toast("Scrivi il nome."); return; }
         crea.disabled = true;
         try {
-          const r = await call("persone_aggiungi", { nome: nome.value.trim(), categorie: Array.from(att), telecomando: sw(tele) });
+          const r = await call("persone_aggiungi", { nome: nome.value.trim(), categorie: Array.from(att), telecomando: sw(tele), ruolo: sw(proprio) ? "membro" : "partner" });
           mostraCodice(r.persona, r.codice, false);
         } catch (e) { p._toast(e.message); crea.disabled = false; }
       });
@@ -79,6 +80,7 @@ export function apriPersone(p, h) {
         h("div", { class: "pe-s", text: "Vede tutta la Casa e le automazioni (in sola lettura). Non vede mai posta, soldi, promemoria o la tua chat. Non può toccare allarmi, telecamere, serrature e porte." }),
         h("div", { class: "pe-t", text: "Quali avvisi le arrivano" }), ...righe,
         h("div", { class: "pe-riga" }, h("div", { class: "m" }, h("div", { class: "pe-t", text: "Può comandare la casa" }), h("div", { class: "pe-s", text: "Luci, clima, tapparelle, elettrodomestici, musica." })), tele),
+        h("div", { class: "pe-riga" }, h("div", { class: "m" }, h("div", { class: "pe-t", text: "Ha il suo Lio" }), h("div", { class: "pe-s", text: "Mail, Drive, calendario, soldi e documenti suoi, separati dai tuoi. Serve l'istanza personale attiva (docs/PERSONE.md). La Casa e il calendario Home restano condivisi." })), proprio),
         h("div", { class: "pe-btns" }, crea, h("button", { class: "btn plain", onclick: () => elenco() }, "Annulla")));
     };
 
@@ -88,6 +90,24 @@ export function apriPersone(p, h) {
         h("div", { class: "pe-t", text: x.nome + (rev ? " (accesso tolto)" : "") }),
         h("div", { class: "pe-s", text: "Ultimo accesso: " + quando(x.ultimo_accesso) + " · notifiche su " + (x.dispositivi || 0) + (x.dispositivi === 1 ? " telefono" : " telefoni") }),
         h("div", { class: "pe-s", text: "Avvisi: " + ((x.categorie || []).map((k) => ETICHETTE[k] || k).join(", ") || "nessuno") + " · telecomando " + (x.telecomando ? "sì" : "no") }));
+      if (x.ruolo === "membro" && !rev) {
+        const st = h("div", { class: "pe-s", text: "Il suo Lio personale: controllo in corso…" });
+        c.appendChild(st);
+        call("istanza_stato").then((d) => {
+          if (!d || !d.configurata) { st.textContent = "Il suo Lio personale non è configurato: segui docs/PERSONE.md (seconda app in apps.yaml)."; return; }
+          st.textContent = "Il suo Lio personale: " + (d.attiva ? "attivo" : "non risponde") + (d.attiva ? " · posta " + (d.mail ? "collegata" : "da collegare") + " · cloud " + (d.cloud ? "collegato" : "da collegare") : "");
+        }, () => { st.textContent = "Non riesco a leggere lo stato del suo Lio personale."; });
+        const ib = h("div", { class: "pe-btns" });
+        const az = (azione, titolo, testo, etichetta) => h("button", { class: "btn plain", onclick: async () => {
+          const si = await p._conferma({ titolo, pericolo: true, conferma: etichetta, testo });
+          if (!si) return;
+          try { await call("istanza_azione", { azione, conferma: true }); p._toast("Fatto."); elenco(); } catch (e) { p._toast(e.message); }
+        } }, etichetta);
+        ib.append(az("scollega_mail", "Scollegare la sua posta?", "Toglie il collegamento della posta di " + x.nome + ". I suoi dati restano nel suo Lio; può ricollegarla.", "Scollega posta"),
+          az("scollega_cloud", "Scollegare il suo Drive?", "Toglie i collegamenti Drive/OneDrive di " + x.nome + ". Può ricollegarli.", "Scollega Drive"),
+          az("reset", "Riparti da zero?", "Toglie tutti i suoi collegamenti e i segnalibri della posta. Per cancellare anche i dati vedi docs/PERSONE.md.", "Riparti da zero"));
+        c.appendChild(ib);
+      }
       for (const k of (x.ultimi_comandi || [])) c.appendChild(h("div", { class: "pe-s", text: quando(k.quando) + " · " + (k.evento === "rifiutato" ? "rifiutato: " : "") + k.dettaglio }));
       if (!rev) {
         const b = h("div", { class: "pe-btns" });
