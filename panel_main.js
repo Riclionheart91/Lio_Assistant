@@ -1465,6 +1465,16 @@ class AssistentePanel extends HTMLElement {
   }
 
   /* Foglio dal basso: titolo, contenuto e Chiudi. Il contenuto lo disegna `costruisci(corpo, chiudi)`. */
+  /* Assistente (ricerca approfondita, analista, compiti): modulo caricato solo quando serve */
+  _apriAssistente() {
+    if (!(EXTRA && EXTRA.caricaAgente)) { this._toast("Assistente non disponibile."); return; }
+    EXTRA.caricaAgente().then((M) => {
+      if (!M || typeof M.montaAssistente !== "function") { this._toast("Assistente non disponibile."); return; }
+      if (M.CSS && !this._cssAgente) { this._cssAgente = true; const st = document.createElement("style"); st.textContent = M.CSS; this.shadowRoot.appendChild(st); }
+      this._foglio("Assistente", (corpo, chiudi) => { const r = M.montaAssistente(this, h, corpo); this._agFerma = r && r.ferma; });
+    }, () => this._toast("Assistente non disponibile."));
+  }
+
   _foglio(titolo, costruisci) {
     const chiudi = () => clear(this._overlay);
     const corpo = h("div", { class: "sec", style: "overflow-y:auto;min-height:0;-webkit-overflow-scrolling:touch" });
@@ -1723,7 +1733,8 @@ class AssistentePanel extends HTMLElement {
         }
         // 5) Agenda: riga sempre presente; sotto, se ci sono, gli impegni di oggi e di stasera (solo calendario principale)
         const rigaAg = this._rigaVoce("Agenda", "Impegni e scadenze", "", () => this._go("agenda"), null, ["agenda", "#FF9E9E"]);
-        b.appendChild(h("section", { class: "sec" }, h("div", { class: "list" }, rigaAg)));
+        const rigaAss = this._rigaVoce("Assistente", "Ricerca, analisi e compiti", "", () => this._apriAssistente(), null, ["agenda", "#7E6AD8"]);
+        b.appendChild(h("section", { class: "sec" }, h("div", { class: "list" }, rigaAg, rigaAss)));
         const agBox = h("div", { class: "dec" });
         b.appendChild(agBox);
         this._datiAgenda().then((d) => {
@@ -4420,7 +4431,7 @@ class AssistentePanel extends HTMLElement {
     const box = h("div", { class: "page" });
     this._content.appendChild(box);
     const sez = this._impSez || null;
-    const titoli = { posta: "Posta", notifiche: "Notifiche", privacy: "Privacy e IA", soldi: "Soldi", impara: "Memoria", appunti: "Memoria", copie: "Copie e cloud", cloud: "Copie e cloud", casa: "Casa", collegamenti: "Collegamenti" };
+    const titoli = { posta: "Posta", notifiche: "Notifiche", privacy: "Privacy e IA", soldi: "Soldi", impara: "Memoria", appunti: "Memoria", copie: "Copie e cloud", assistente: "Assistente", cloud: "Copie e cloud", casa: "Casa", collegamenti: "Collegamenti" };
     if (sez) box.appendChild(h("button", { class: "back", "aria-label": "Torna alle impostazioni", onclick: () => this._impVai(null) }, icon("indietro", 22), "Impostazioni"));
     else box.appendChild(h("button", { class: "back", "aria-label": "Torna indietro", onclick: () => { this._showSettings = false; this._go(this._tab); } }, icon("indietro", 22), "Indietro"));
     box.appendChild(h("header", { class: "head" }, h("div", { class: "t" }, h("h1", { class: sez ? "" : "big-t", text: sez ? (titoli[sez] || "Impostazioni") : "Impostazioni" }))));
@@ -5035,7 +5046,8 @@ class AssistentePanel extends HTMLElement {
         this._impRiga("casa", "#A87B0B", "Casa", "", () => this._impVai("casa")));
       // 3) Dati: copie e cloud
       const rc = this._impRiga("nuvola", "#2B7A9B", "Copie e cloud", "", () => this._impVai("copie"));
-      const listaDati = h("div", { class: "list" }, rc);
+      const rAss = this._impRiga("agenda", "#7E6AD8", "Assistente", "", () => this._impVai("assistente"));
+      const listaDati = h("div", { class: "list" }, rc, rAss);
       b.appendChild(h("section", { class: "sec" }, h("div", { class: "eyebrow", text: "Dati" }), listaDati));
       // Regole della casa (Home Assistant): la voce compare solo se il modulo c'e'
       const listaRegole = h("div", { class: "list" });
@@ -5143,6 +5155,16 @@ class AssistentePanel extends HTMLElement {
       this._sezioneAppunti(b);
       this._sezioneStile(b);
       this._sezioneMemorie(b);
+      return;
+    }
+    if (sez === "assistente") {
+      const boxAg = h("div", { class: "sec" });
+      b.appendChild(boxAg);
+      if (EXTRA && EXTRA.caricaAgente) EXTRA.caricaAgente().then((M) => {
+        if (!M || typeof M.montaImpostazioni !== "function") return;
+        if (M.CSS && !this._cssAgente) { this._cssAgente = true; const st = document.createElement("style"); st.textContent = M.CSS; this.shadowRoot.appendChild(st); }
+        M.montaImpostazioni(this, h, boxAg);
+      }, () => {});
       return;
     }
     if (sez === "copie" || sez === "cloud") {
