@@ -1650,6 +1650,10 @@ class AssistentePanel extends HTMLElement {
         // avvisi di sistema: una striscia sottile
         const avvisi = h("div", { class: "dec" });
         b.appendChild(avvisi);
+        if (st && typeof st.lio_giro_ore === "number" && st.lio_giro_ore >= 3) {
+          avvisi.appendChild(h("div", { class: "avviso", role: "status" },
+            h("div", { class: "m" }, h("b", { text: "Lio è fermo da " + Math.floor(st.lio_giro_ore) + " ore" }), h("span", { text: "Non sta controllando posta e scadenze. Riavvia AppDaemon dall'app Home Assistant." }))));
+        }
         if (st && st.outlook_collegato === false) {
           avvisi.appendChild(h("div", { class: "avviso", role: "status" },
             h("div", { class: "m" }, h("b", { text: "Outlook non collegato" }), h("span", { text: "Non leggo la posta. Controlla la notifica con il codice." })),
@@ -1663,6 +1667,7 @@ class AssistentePanel extends HTMLElement {
         // "Lio ti propone" e "Altro da decidere" non stanno piu' in Oggi: stanno in un unico foglio "Da decidere"
         const lioBox = h("div", { class: "dec" });
         const pLio = this._lioSchede(lioBox, "oggi");
+        b.appendChild(lioBox);   // «Cosa farei ora»: in Oggi, subito sotto Adesso (max 3, ordinate per urgenza)
         this._cardProposte(schedeLio);
         // 4) Poi: posta, soldi, da comprare, scadenze
         const poi = h("section", { class: "sec", "aria-label": "Poi" }, h("div", { class: "eyebrow", text: "Poi" }));
@@ -1680,14 +1685,13 @@ class AssistentePanel extends HTMLElement {
         altri.el.hidden = true;
         let nAltri = 0;
         const rigaDec = this._rigaVoce("Da decidere", "", "", () => this._foglio("Da decidere", (corpo) => {
-          corpo.appendChild(lioBox); corpo.appendChild(altri.el);
+          corpo.appendChild(altri.el);
         }), "oggi-da-decidere", ["lampo", "var(--accent)"]);
         const bloccoDec = h("div", { class: "list" }, rigaDec);
         bloccoDec.hidden = true;
         const aggDec = () => {
           if (gen !== this._gen) return;
-          const nLio = nSchede;
-          const n = nAltri + nLio;
+          const n = nAltri;
           bloccoDec.hidden = !n;
           const sub = rigaDec._ss;
           if (sub) sub.textContent = n === 1 ? "1 cosa da guardare" : n + " cose da guardare";
@@ -1776,9 +1780,9 @@ class AssistentePanel extends HTMLElement {
     const gen = this._gen;
     return this.call("lio_suggerimenti", { tab }).then((d) => {
       if (gen !== this._gen || !d || !(d.schede || []).length) return 0;
-      const sez = h("section", { class: "sec" }, h("div", { class: "eyebrow", text: "Lio ti propone" }));
+      const sez = h("section", { class: "sec" }, h("div", { class: "eyebrow", text: tab === "oggi" ? "Cosa farei ora" : "Lio ti propone" }));
       for (const sc of d.schede.slice(0, 3)) {
-        const riga = h("div", { class: "adesso" }, h("div", { class: "eb", text: sc.tipo === "casa" ? "Casa" : "Da fare" }),
+        const riga = h("div", { class: "adesso" }, h("div", { class: "eb", text: sc.tipo === "casa" ? "Casa" : sc.tipo === "prova" ? "Chiudo?" : sc.tipo === "ferma" ? "Ferma" : "Da fare" }),
           h("p", { class: "sintesi", text: sc.titolo }), sc.testo ? h("p", { class: "sub", text: sc.testo }) : null);
         const bt = h("div", { class: "btn-row" });
         (sc.azioni || []).forEach((az, i) => {
@@ -1796,7 +1800,7 @@ class AssistentePanel extends HTMLElement {
             if (az.cmd === "mail" && args.filtro === "scartare") { this._apriScarti(); return; }
             if (az.cmd === "mail") { this._detailId = null; this._showSettings = false; this._go("posta"); return; }
             if (az.cmd === "wallet_verifica") { this._detailId = null; this._showSettings = false; this._go("wallet"); return; }
-            this._azione(b, () => this.call(az.cmd, args), az.cmd === "lio_snooze" ? "Te lo riproporr\u00F2 domani." : "Fatto.", () => { riga.remove(); if (!sez.querySelector(".adesso")) sez.remove(); });
+            this._azione(b, () => this.call(az.cmd, args), az.cmd === "lio_snooze" ? "Te lo riproporr\u00F2 domani." : az.cmd === "pratica_rimanda" ? "Te lo riproporr\u00F2 pi\u00F9 avanti." : az.cmd === "pratica_delega" ? "Delegata." : "Fatto.", () => { riga.remove(); if (!sez.querySelector(".adesso")) sez.remove(); });
           });
           bt.appendChild(b);
         });
@@ -5118,7 +5122,7 @@ class AssistentePanel extends HTMLElement {
     }
     if (sez === "notifiche") {
       if (EXTRA) EXTRA.impostazioniExtra(this, W, b, h);
-      this._gruppoInterruttori(b, s, [["briefing", "Briefing del mattino"], ["riepilogo_sera", "Riepilogo serale (21:00)"], ["scadenze_auto", "Scadenze in calendario"], ["promemoria", "Promemoria pratiche aperte"]],
+      this._gruppoInterruttori(b, s, [["briefing", "Briefing del mattino"], ["riepilogo_sera", "Riepilogo serale (21:00)"], ["scadenze_auto", "Scadenze in calendario"], ["promemoria", "Promemoria pratiche aperte"], ["pratiche_proattive", "Lio chiude e propone sulle pratiche ferme"]],
         "Questi arrivano dall'app Home Assistant. Briefing: 7:30 (lun-gio), 8:30 (ven), 9:00 (weekend). Niente avvisi dalle 22 alle 7:30.");
       return;
     }
