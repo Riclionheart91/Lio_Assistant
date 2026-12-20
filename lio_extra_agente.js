@@ -38,7 +38,7 @@ export const CSS = `
 `;
 
 const vuota = (n) => { while (n && n.firstChild) n.removeChild(n.firstChild); };
-export const STATI = { in_coda: "In coda", in_corso: "In corso", in_pausa: "In pausa", finito: "Finito", errore: "Non riuscito", annullato: "Annullato" };
+export const STATI = { in_coda: "In coda", in_corso: "In corso", in_pausa: "In pausa", serve_te: "Serve il tuo ok", finito: "Finito", errore: "Non riuscito", annullato: "Annullato" };
 export const TIPI = { ricerca: "Ricerca", analisi: "Analisi", compito: "Compito" };
 export const FONTI = { posta: "Posta", pratiche: "Pratiche", documenti: "Documenti", archivio: "Archivio in rete", cloud: "Cloud", soldi: "Soldi", casa: "Casa", agenda: "Agenda", inventario: "Inventario", web: "Web" };
 export const DATASET = { soldi: "Soldi (Wallet)", casa: "Un sensore di Casa", csv: "Un file CSV dell'archivio" };
@@ -67,6 +67,27 @@ export function suggerimenti(st) {
   return out;
 }
 
+/* Anteprima di ciò che uscirebbe (già anonimizzato) con le risposte: una volta / sempre / mai / no. */
+export function consensoCard(p, h, u, dopo) {
+  const dire = (t) => { try { if (p._toast) p._toast(t); } catch (e) { /* ok */ } };
+  const cat = (u.categorie || []).map((c) => CATEGORIE[c] || c).join(", ");
+  const box = h("div", { class: "ag-card", "data-uscita": u.id },
+    h("div", { class: "ag-t", text: "Vuoi che usi " + (u.nome || u.servizio) + "?" }),
+    h("div", { class: "ag-s", text: (u.motivo ? u.motivo + ". " : "") + (cat ? "Dati: " + cat + "." : "") }),
+    h("div", { class: "ag-s", text: "Uscirebbe solo questo (già anonimizzato):" }),
+    h("div", { class: "ag-testo", text: u.anteprima || "" }));
+  const b = (t, modo, cls) => {
+    const x = h("button", { class: "btn " + (cls || "plain") }, t);
+    x.addEventListener("click", async () => {
+      x.disabled = true;
+      try { await p.call("uscita_rispondi", { id: u.id, modo }); if (dopo) await dopo(); } catch (e) { dire(e.message); x.disabled = false; }
+    });
+    return x;
+  };
+  box.appendChild(h("div", { class: "ag-btns" }, [b("Sì, una volta", "una_volta", "primary"), b("Sì, sempre qui", "sempre"), b("No", "no_una_volta"), b("Mai", "mai")]));
+  return box;
+}
+
 export function montaAssistente(p, h, box, opz) {
   const o = opz || {};
   const attesa = o.attesa || ((ms) => new Promise((r) => setTimeout(r, ms)));
@@ -80,6 +101,10 @@ export function montaAssistente(p, h, box, opz) {
   radice.appendChild(h("div", { class: "ag-piede", text: "Faccio il lavoro in sottofondo e ti avviso quando ho finito. I numeri li calcolo io col codice, non l'intelligenza artificiale. Quello che esce verso servizi esterni è sempre anonimizzato; le azioni verso l'esterno diventano proposte che confermi tu." }));
   radice.appendChild(h("div", { class: "eyebrow", text: "Cronologia" }));
   radice.appendChild(storia);
+  radice.appendChild(h("div", { class: "eyebrow", text: "Libreria" }));
+  const ricercaLib = h("input", { class: "ag-campo", type: "search", "aria-label": "Cerca nella libreria", placeholder: "Cerca tra i file di Lio" });
+  const libreria = h("div", { class: "ag-sec" });
+  radice.appendChild(ricercaLib); radice.appendChild(libreria);
   box.appendChild(radice);
   let tipo = "ricerca", stato = null, lavori = [], fonti = new Set(), dataset = "soldi", vivo = true;
 
@@ -194,6 +219,7 @@ export function montaAssistente(p, h, box, opz) {
         h("div", { class: "ag-s", text: statoTesto(j) }),
         j.stato === "in_corso" ? h("div", { class: "ag-barra", role: "img", "aria-label": "Avanzamento " + (j.progresso || 0) + "%" }, h("i", { style: "width:" + (j.progresso || 0) + "%" })) : null,
         j.stato === "finito" && j.anteprima ? h("div", { class: "ag-s", text: j.anteprima }) : null);
+      if (j.stato === "serve_te" && j.uscita) card.appendChild(consensoCard(p, h, j.uscita, carica));
       const bt = [];
       if (j.stato === "finito") { const b = h("button", { class: "btn plain" }, "Apri"); b.addEventListener("click", () => foglioRisultato(j.id)); bt.push(b); }
       if (j.stato === "in_corso" || j.stato === "in_coda") {
@@ -216,7 +242,59 @@ export function montaAssistente(p, h, box, opz) {
     storia.appendChild(lista);
   }
 
-  function disegna() { disegnaSchede(); disegnaModulo(); disegnaStoria(); }
+  const TIPI_LIB = { report: "Report", analisi: "Analisi", bozza: "Bozza", nota: "Nota" };
+  async function caricaLibreria() {
+    let voci = [];
+    try { voci = ((await p.call("libreria_elenco", { q: String(ricercaLib.value || "").trim() })) || {}).voci || []; } catch (e) { voci = []; }
+    vuota(libreria);
+    if (!voci.length) { libreria.appendChild(h("div", { class: "ag-vuoto", text: ricercaLib.value ? "Nessun file trovato." : "Qui compaiono i report, le analisi e le bozze che preparo." })); return; }
+    const lista = h("div", { class: "ag-lista" });
+    voci.slice(0, 50).forEach((v) => {
+      const b = h("button", { class: "ag-voce", "aria-label": "Apri " + v.titolo },
+        h("div", { class: "m" }, h("div", { class: "ag-t", text: v.titolo }),
+          h("div", { class: "ag-s", text: (TIPI_LIB[v.tipo] || "File") + " · " + String(v.creata || "").slice(0, 10).split("-").reverse().join("/") + " · da " + (TIPI[v.origine] || v.origine || "Lio") })));
+      b.addEventListener("click", () => apriFile(v));
+      lista.appendChild(b);
+    });
+    libreria.appendChild(lista);
+  }
+  function apriFile(v) {
+    p.call("libreria_anteprima", { id: v.id }).then((r) => {
+      p._foglio(v.titolo, (c, chiudi) => {
+        c.appendChild(h("div", { class: "ag-testo", text: (r && r.testo) || "Nessuna anteprima." }));
+        const cond = h("button", { class: "btn plain" }, "Condividi");
+        cond.addEventListener("click", async () => {
+          try {
+            const f = await p.call("libreria_scarica", { id: v.id });
+            const file = new File([f.testo], f.nome, { type: "text/plain" });
+            if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: f.titolo });
+            else if (navigator.share) await navigator.share({ title: f.titolo, text: f.testo });
+            else dire("Condividere non è disponibile qui: usa Scarica.");
+          } catch (e) { if (e && e.name !== "AbortError") dire(e.message || "Non riesco a condividere."); }
+        });
+        const sc = h("button", { class: "btn plain" }, "Scarica");
+        sc.addEventListener("click", async () => {
+          try {
+            const f = await p.call("libreria_scarica", { id: v.id });
+            const url = URL.createObjectURL(new Blob([f.testo], { type: "text/plain" }));
+            const a = h("a", { href: url, download: f.nome }); document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 2000);
+          } catch (e) { dire(e.message); }
+        });
+        const el = h("button", { class: "btn plain" }, "Elimina");
+        el.addEventListener("click", async () => {
+          const si = await p._conferma({ titolo: "Eliminare questo file?", conferma: "Elimina", pericolo: true, testo: "Cancello il file che ho creato io. I tuoi file non vengono toccati." });
+          if (!si) return;
+          try { await p.call("libreria_elimina", { id: v.id, conferma: true }); chiudi(); await caricaLibreria(); } catch (e) { dire(e.message); }
+        });
+        c.appendChild(h("div", { class: "ag-btns" }, [cond, sc, el]));
+      });
+    }, (e) => dire(e.message));
+  }
+  let tempoRic = null;
+  ricercaLib.addEventListener("input", () => { clearTimeout(tempoRic); tempoRic = setTimeout(caricaLibreria, 300); });
+
+  function disegna() { disegnaSchede(); disegnaModulo(); disegnaStoria(); caricaLibreria(); }
   carica().then(() => { lavori.filter((j) => j.stato === "in_corso" || j.stato === "in_coda").forEach((j) => segui(j.id)); });
   return { ferma: () => { vivo = false; }, ricarica: carica };
 }
@@ -228,6 +306,13 @@ export function montaImpostazioni(p, h, box) {
   radice.appendChild(h("div", { class: "eyebrow", text: "Assistente" }));
   radice.appendChild(corpo);
   radice.appendChild(h("div", { class: "ag-piede", text: "Le chiavi restano sul Raspberry e non vengono mai mostrate. Prima di uscire, ogni testo viene anonimizzato (nomi, IBAN, carte, codici fiscali, contatti, indirizzi, importi): se non ci riesco, non invio niente. Salute, documenti d'identità (e, in modo Rigoroso, la banca) non escono mai: li elabora solo un modello locale." }));
+  const permessi = h("div", { class: "ag-sec" });
+  radice.appendChild(h("div", { class: "eyebrow", text: "Permessi" }));
+  radice.appendChild(permessi);
+  let filtroReg = "";
+  const regole = h("div", { class: "ag-sec" });
+  radice.appendChild(h("div", { class: "eyebrow", text: "Controllo di uscita" }));
+  radice.appendChild(regole);
   const uscite = h("div", { class: "ag-sec" });
   radice.appendChild(h("div", { class: "eyebrow", text: "Cosa è uscito" }));
   radice.appendChild(uscite);
@@ -250,8 +335,58 @@ export function montaImpostazioni(p, h, box) {
   const carica = async () => {
     try { st = await p.call("agente_stato"); } catch (e) { st = null; }
     disegna();
+    try { disegnaPermessi(await p.call("permessi_stato"), ((await p.call("permessi_registro", { connessione: filtroReg || undefined })) || {}).voci || []); } catch (e) { disegnaPermessi(null, []); }
+    try { disegnaRegole(await p.call("uscita_stato")); } catch (e) { disegnaRegole(null); }
     try { const u = (await p.call("agente_uscite")) || {}; disegnaUscite(u.uscite || []); } catch (e) { disegnaUscite([]); }
   };
+
+  function disegnaPermessi(r, voci) {
+    vuota(permessi);
+    if (!r) { permessi.appendChild(h("div", { class: "ag-vuoto", text: "Centro permessi non disponibile." })); return; }
+    const lista = h("div", { class: "ag-lista" });
+    lista.appendChild(h("div", { class: "ag-card" }, h("div", { class: "ag-s", text: "Decidi cosa può fare Lio su ogni collegamento. Le scritture restano sempre con la tua conferma." })));
+    r.connessioni.forEach((c) => {
+      const sel = h("select", { class: "ag-campo", "aria-label": c.nome });
+      r.livelli.forEach((l) => sel.appendChild(h("option", { value: l.id, selected: l.id === c.livello }, l.nome)));
+      sel.value = c.livello;
+      sel.addEventListener("change", async () => {
+        if (sel.value === "scrittura_conferma") { const si = await p._conferma({ titolo: "Permettere le scritture?", conferma: "Permetti", testo: "Lio potrà preparare modifiche su «" + c.nome + "»: ognuna ti verrà chiesta prima." }); if (!si) { sel.value = c.livello; return; } }
+        try { await p.call("permessi_imposta", { connessione: c.id, livello: sel.value, conferma: true }); await carica(); } catch (e) { dire(e.message); sel.value = c.livello; }
+      });
+      lista.appendChild(h("div", { class: "ag-card" }, h("div", { class: "ag-t", text: c.nome }), sel));
+    });
+    permessi.appendChild(lista);
+    const filtro = h("select", { class: "ag-campo", "aria-label": "Filtra il registro" }, h("option", { value: "" }, "Registro: tutti i collegamenti"));
+    r.connessioni.forEach((c) => filtro.appendChild(h("option", { value: c.id }, c.nome)));
+    filtro.value = filtroReg;
+    filtro.addEventListener("change", () => { filtroReg = filtro.value; carica(); });
+    const reg = h("div", { class: "ag-lista" });
+    if (!voci.length) reg.appendChild(h("div", { class: "ag-vuoto", text: "Nessuna attività registrata." }));
+    voci.slice(0, 40).forEach((v) => reg.appendChild(h("div", { class: "ag-card" },
+      h("div", { class: "ag-t", text: (v.esito === "negato" ? "Negato · " : "") + v.comando }),
+      h("div", { class: "ag-s", text: String(v.quando || "").replace("T", " ") + " · " + (v.attore === "lio" ? "Lio" : "Tu") + (v.nota ? " · " + v.nota : "") }))));
+    permessi.appendChild(filtro); permessi.appendChild(reg);
+  }
+
+  function disegnaRegole(r) {
+    vuota(regole);
+    if (!r) { regole.appendChild(h("div", { class: "ag-vuoto", text: "Controllo di uscita non disponibile." })); return; }
+    const lista = h("div", { class: "ag-lista" });
+    lista.appendChild(riga("Chiedi prima di uscire", "Prima di usare internet o un'AI esterna ti mostro cosa uscirebbe.",
+      interruttore("Chiedi prima di uscire", !!r.attiva, async (a) => {
+        if (!a) { const si = await p._conferma({ titolo: "Spegnere il controllo?", conferma: "Spegni", pericolo: true, testo: "Userò i servizi esterni senza chiederti il permesso." }); if (!si) return false; }
+        await p.call("uscita_config", { attiva: a, conferma: true }); await carica(); return true;
+      })));
+    (r.richieste || []).filter((x) => x.stato === "attesa").forEach((x) => lista.appendChild(consensoCard(p, h, x, carica)));
+    (r.regole || []).forEach((x) => {
+      const c = riga(x.nome + " · " + (x.categoria === "*" ? "tutto" : (CATEGORIE[x.categoria] || x.categoria)), x.modo === "sempre" ? "Sempre permesso" : "Mai permesso", null);
+      const t = h("button", { class: "btn plain" }, "Togli regola");
+      t.addEventListener("click", async () => { try { await p.call("uscita_regola_togli", { id: x.id, conferma: true }); await carica(); } catch (e) { dire(e.message); } });
+      c.appendChild(h("div", { class: "ag-btns" }, t)); lista.appendChild(c);
+    });
+    if (!(r.regole || []).length) lista.appendChild(h("div", { class: "ag-vuoto", text: "Nessuna regola salvata: ti chiedo ogni volta." }));
+    regole.appendChild(lista);
+  }
 
   function foglioChiave(titolo, comando, extra, nome) {
     p._foglio(titolo, (c, chiudi) => {
