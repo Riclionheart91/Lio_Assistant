@@ -6,8 +6,16 @@
 
 /* Acquisti: modulo a parte (se manca, l'Assistente funziona lo stesso) */
 const ACQ = await import("./lio_extra_acquisti.js" + (new URL(import.meta.url).search || "")).catch(() => null);
+const OSV = await import("./lio_extra_osservatori.js" + (new URL(import.meta.url).search || "")).catch(() => null);
+/* Esporta e Podcast: modulo a parte */
+const ESP = await import("./lio_extra_esporta.js" + (new URL(import.meta.url).search || "")).catch(() => null);
+/* Browser integrato: modulo a parte (se manca, il resto funziona lo stesso) */
+const BRW = await import("./lio_extra_browser.js" + (new URL(import.meta.url).search || "")).catch(() => null);
 
-export const CSS = (ACQ ? ACQ.CSS : "") + `
+/* Contratti: modulo a parte, con il pulsante «Analizza contratto» sotto la Libreria */
+const CTR = await import("./lio_extra_contratti.js" + (new URL(import.meta.url).search || "")).catch(() => null);
+
+export const CSS = (ACQ ? ACQ.CSS : "") + (OSV ? OSV.CSS : "") + (ESP ? ESP.CSS : "") + (BRW ? BRW.CSS : "") + (CTR ? CTR.CSS : "") + `
 .ag-sec{display:flex;flex-direction:column;gap:8px;margin:0 0 20px}
 .ag-lista{border-radius:22px;background:var(--card);overflow:hidden;overflow:clip;isolation:isolate}
 .ag-card{display:flex;flex-direction:column;gap:8px;padding:12px 16px;background:var(--card);border-bottom:1px solid var(--sep)}
@@ -42,7 +50,8 @@ export const CSS = (ACQ ? ACQ.CSS : "") + `
 
 const vuota = (n) => { while (n && n.firstChild) n.removeChild(n.firstChild); };
 export const STATI = { in_coda: "In coda", in_corso: "In corso", in_pausa: "In pausa", serve_te: "Serve il tuo ok", finito: "Finito", errore: "Non riuscito", annullato: "Annullato" };
-export const TIPI = { ricerca: "Ricerca", analisi: "Analisi", compito: "Compito", acquisto: "Acquisto" };
+export const TIPI = { ricerca: "Ricerca", analisi: "Analisi", compito: "Compito", acquisto: "Acquisto", osserva: "Osservatori", naviga: "Pagina web" };
+if (!OSV) delete TIPI.osserva;
 export const FONTI = { posta: "Posta", pratiche: "Pratiche", documenti: "Documenti", archivio: "Archivio in rete", cloud: "Cloud", soldi: "Soldi", casa: "Casa", agenda: "Agenda", inventario: "Inventario", web: "Web" };
 export const DATASET = { soldi: "Soldi (Wallet)", casa: "Un sensore di Casa", csv: "Un file CSV dell'archivio" };
 export const CATEGORIE = { posta: "Posta", pratiche: "Pratiche", documenti: "Documenti", archivio: "Archivio", cloud: "Cloud", soldi: "Soldi", casa: "Casa", agenda: "Agenda", inventario: "Inventario", web: "Ricerca web" };
@@ -108,6 +117,8 @@ export function montaAssistente(p, h, box, opz) {
   const ricercaLib = h("input", { class: "ag-campo", type: "search", "aria-label": "Cerca nella libreria", placeholder: "Cerca tra i file di Lio" });
   const libreria = h("div", { class: "ag-sec" });
   radice.appendChild(ricercaLib); radice.appendChild(libreria);
+  if (ESP) ESP.montaPodcast(p, h, radice);
+  if (CTR) { try { CTR.montaContratti(p, h, radice, { dire }); } catch (e) { /* senza contratti il resto funziona */ } }
   box.appendChild(radice);
   let tipo = "ricerca", stato = null, lavori = [], fonti = new Set(), dataset = "soldi", vivo = true;
 
@@ -130,6 +141,7 @@ export function montaAssistente(p, h, box, opz) {
   function disegnaModulo() {
     vuota(modulo);
     if (!stato) { modulo.appendChild(h("div", { class: "ag-vuoto", text: "L'Assistente non è ancora disponibile sul tuo Lio." })); return; }
+    if (tipo === "osserva" && OSV) { OSV.moduloOsservatori(p, h, modulo, { dire }); return; }
     if (tipo === "acquisto" && ACQ) {
       ACQ.moduloAcquisto(p, h, modulo, { dire, avvia: async (a) => {
         const j = await p.call("acquisto_avvia", a);
@@ -140,6 +152,7 @@ export function montaAssistente(p, h, box, opz) {
       } });
       return;
     }
+    if (tipo === "naviga" && BRW) { BRW.moduloBrowser(p, h, modulo, { dire, segui }); return; }
     const sug = suggerimenti(stato);
     const campo = h("textarea", { class: "ag-campo", rows: "3", "aria-label": tipo === "compito" ? "Cosa devo fare" : "Cosa vuoi sapere",
       placeholder: tipo === "ricerca" ? "Es. trova tutto sul contratto della luce" : tipo === "analisi" ? "Es. quanto ho speso per categoria negli ultimi 60 giorni" : "Es. prepara un riepilogo delle bollette in scadenza" });
@@ -264,7 +277,7 @@ export function montaAssistente(p, h, box, opz) {
     storia.appendChild(lista);
   }
 
-  const TIPI_LIB = { report: "Report", analisi: "Analisi", bozza: "Bozza", nota: "Nota" };
+  const TIPI_LIB = { report: "Report", analisi: "Analisi", bozza: "Bozza", nota: "Nota", esportazione: "File", podcast: "Podcast" };
   async function caricaLibreria() {
     let voci = [];
     try { voci = ((await p.call("libreria_elenco", { q: String(ricercaLib.value || "").trim() })) || {}).voci || []; } catch (e) { voci = []; }
@@ -288,9 +301,9 @@ export function montaAssistente(p, h, box, opz) {
         cond.addEventListener("click", async () => {
           try {
             const f = await p.call("libreria_scarica", { id: v.id });
-            const file = new File([f.testo], f.nome, { type: "text/plain" });
+            const file = f.b64 && ESP ? new File([ESP.blobDa(f)], f.nome, { type: f.mime }) : new File([f.testo], f.nome, { type: "text/plain" });
             if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: f.titolo });
-            else if (navigator.share) await navigator.share({ title: f.titolo, text: f.testo });
+            else if (navigator.share && !f.b64) await navigator.share({ title: f.titolo, text: f.testo });
             else dire("Condividere non è disponibile qui: usa Scarica.");
           } catch (e) { if (e && e.name !== "AbortError") dire(e.message || "Non riesco a condividere."); }
         });
@@ -298,10 +311,18 @@ export function montaAssistente(p, h, box, opz) {
         sc.addEventListener("click", async () => {
           try {
             const f = await p.call("libreria_scarica", { id: v.id });
-            const url = URL.createObjectURL(new Blob([f.testo], { type: "text/plain" }));
+            const url = URL.createObjectURL(f.b64 && ESP ? ESP.blobDa(f) : new Blob([f.testo], { type: "text/plain" }));
             const a = h("a", { href: url, download: f.nome }); document.body.appendChild(a); a.click(); a.remove();
             setTimeout(() => URL.revokeObjectURL(url), 2000);
           } catch (e) { dire(e.message); }
+        });
+        const pag = h("button", { class: "btn plain" }, "Pagina con link");
+        pag.addEventListener("click", async () => {
+          try {
+            const M = await import("./lio_extra_pagine.js" + (new URL(import.meta.url).search || ""));
+            if (M.CSS && !p._cssPagine) { p._cssPagine = true; const st = document.createElement("style"); st.textContent = M.CSS; p.shadowRoot.appendChild(st); }
+            chiudi(); M.creaDa(p, h, { fonte: "libreria", ref: v.id });
+          } catch (e) { dire("Le pagine condivise non sono disponibili."); }
         });
         const el = h("button", { class: "btn plain" }, "Elimina");
         el.addEventListener("click", async () => {
@@ -309,7 +330,8 @@ export function montaAssistente(p, h, box, opz) {
           if (!si) return;
           try { await p.call("libreria_elimina", { id: v.id, conferma: true }); chiudi(); await caricaLibreria(); } catch (e) { dire(e.message); }
         });
-        c.appendChild(h("div", { class: "ag-btns" }, [cond, sc, el]));
+        c.appendChild(h("div", { class: "ag-btns" }, [cond, sc, pag, el]));
+        if (ESP && v.tipo !== "esportazione" && v.tipo !== "podcast") c.appendChild(ESP.bottoniEsporta(p, h, v, dire, caricaLibreria));
       });
     }, (e) => dire(e.message));
   }

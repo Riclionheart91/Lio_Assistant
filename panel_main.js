@@ -1476,7 +1476,38 @@ class AssistentePanel extends HTMLElement {
   }
 
   /* Foglio dal basso: titolo, contenuto e Chiudi. Il contenuto lo disegna `costruisci(corpo, chiudi)`. */
+  /* Obiettivi a lungo termine: card in Oggi (max 2) e foglio con elenco, nuovo e dettaglio. Modulo caricato solo quando serve. */
+  _obiettiviOggi(box) {
+    EXTRA.caricaObiettivi().then((M) => {
+      if (!M || typeof M.cardOggi !== "function") return;
+      if (M.CSS && !this._cssObiettivi) { this._cssObiettivi = true; const st = document.createElement("style"); st.textContent = M.CSS; this.shadowRoot.appendChild(st); }
+      M.cardOggi(this, h, box, (id) => this._obiettiviApri(id, M));
+    }, () => {});
+  }
+
+  _obiettiviApri(id, M) {
+    this._foglio("Obiettivi", (corpo) => { M.monta(this, h, corpo, { apri: id || null, dire: (m) => this._toast(m) }); });
+  }
+
   /* Assistente (ricerca approfondita, analista, compiti): modulo caricato solo quando serve */
+  _persSaluto(base, nome) {
+    const c = this._persCfg;
+    if (!c) { if (!this._persCaricando && EXTRA && EXTRA.caricaPersonalita) { this._persCaricando = true; this.call("personalita_stato", {}).then((r) => { this._persCfg = r && r.config; }, () => {}); } return base + (nome ? ", " + nome : ""); }
+    const n = c.soprannome || nome || "";
+    return (c.saluto || base) + (n ? ", " + n : "");
+  }
+
+  _ideeOggi(b) {
+    if (!(EXTRA && EXTRA.caricaIdee)) return;
+    const box = h("section", { class: "id-box", "aria-label": "Idee" });
+    b.appendChild(box);
+    EXTRA.caricaIdee().then((M) => {
+      if (!M) return;
+      if (M.CSS && !this._cssIdee) { this._cssIdee = true; const st = document.createElement("style"); st.textContent = M.CSS; this.shadowRoot.appendChild(st); }
+      M.monta(this, h, box);
+    }, () => {});
+  }
+
   _apriAssistente() {
     if (!(EXTRA && EXTRA.caricaAgente)) { this._toast("Assistente non disponibile."); return; }
     EXTRA.caricaAgente().then((M) => {
@@ -1658,7 +1689,7 @@ class AssistentePanel extends HTMLElement {
         const gen = this._gen;
         const t = (home && home.today) || {};
         const st = (home && home.status) || null;
-        const saluto = () => salutoOra() + (t.nome ? ", " + t.nome : "");
+        const saluto = () => this._persSaluto(salutoOra(), t.nome);
         const testata = this._head(dataLunga(t.data), saluto(), true);
         b.appendChild(testata);
         // il saluto segue l'orologio: ogni minuto e quando l'app torna in primo piano (titolo grande e barra compatta insieme)
@@ -1689,12 +1720,14 @@ class AssistentePanel extends HTMLElement {
         const lioBox = h("div", { class: "dec" });
         const pLio = this._lioSchede(lioBox, "oggi");
         b.appendChild(lioBox);   // «Cosa farei ora»: in Oggi, subito sotto Adesso (max 3, ordinate per urgenza)
+        if (EXTRA && EXTRA.caricaObiettivi) { const obBox = h("div", { class: "dec" }); b.appendChild(obBox); this._obiettiviOggi(obBox); }   // Obiettivi: dentro Oggi, non una scheda
         this._cardProposte(schedeLio);
         // 4) Poi: posta, soldi, da comprare, scadenze
         const poi = h("section", { class: "sec", "aria-label": "Poi" }, h("div", { class: "eyebrow", text: "Poi" }));
         const slot = { mail: h("div", { class: "list" }), soldi: h("div", { class: "list" }), spesa: h("div", { class: "list" }), scad: h("div", { class: "list" }), cons: h("div", { class: "list" }) };
         for (const k of ["mail", "soldi", "spesa", "scad", "cons"]) poi.appendChild(slot[k]);
         b.appendChild(poi);
+        this._ideeOggi(b);   // «Idee»: suggerimenti locali, un tocco li avvia
         this.call("mail", { filtro: "vedere", limit: 100 }).then((r) => {
           if (gen !== this._gen) return;
           const el = ((r && r.mail) || []).filter((x) => x.semaforo !== "attesa" && !x.rimbalzo && !this._dopoAttivo("m:" + x.key));
@@ -2331,14 +2364,16 @@ class AssistentePanel extends HTMLElement {
   }
 
   /* "Cosa so di te": appunti che mi hai detto di ricordare e cose che tengo d'occhio. Tutto modificabile da te. */
-  _sezioneAppunti(b) {
-    b.appendChild(h("div", { class: "imp-foot", text: "Quello che mi dici di ricordare, anche in chat (\u00ABricorda che\u2026\u00BB). Va ai modelli solo mascherato." }));
+  _sezioneAppunti(b, soloOsservatori) {
     const lista = h("div");
     const att = h("div");
-    b.appendChild(lista); 
     const campo = h("input", { class: "search", type: "text", maxlength: "160", placeholder: "Es. Marco \u00E8 l'amministratore del condominio", "aria-label": "Nuovo appunto" });
     const aggiungi = h("button", { class: "btn primary" }, "Aggiungi");
-    b.appendChild(h("div", { class: "btn-row", style: "align-items:center" }, campo, aggiungi));
+    if (!soloOsservatori) {
+      b.appendChild(h("div", { class: "imp-foot", text: "Quello che mi dici di ricordare, anche in chat (\u00ABricorda che\u2026\u00BB). Va ai modelli solo mascherato." }));
+      b.appendChild(lista);
+      b.appendChild(h("div", { class: "btn-row", style: "align-items:center" }, campo, aggiungi));
+    }
     b.appendChild(h("div", { class: "eyebrow", text: "Cose che tengo d'occhio" }));
     b.appendChild(att);
     const disegna = (d) => {
@@ -4147,14 +4182,18 @@ class AssistentePanel extends HTMLElement {
         const ss = W.speechSynthesis;
         if (!ss || !testo) { resolve(); return; }
         ss.cancel();
-        const t = String(testo).slice(0, 600);
+        const maschera = this._VOCE && this._VOCE.mascheraParlato ? this._VOCE.mascheraParlato : (x) => x.replace(/\d{6,}/g, "\u2026");
+        const t = maschera(String(testo).slice(0, 600));  // numeri lunghi (IBAN, carte) non si leggono ad alta voce
         const u = new SpeechSynthesisUtterance(t);
         u.lang = "it-IT";
-        const v = scegliVoce(ss.getVoices() || []);
+        const imp = this._VOCE && this._VOCE.leggiImpostazioni ? this._VOCE.leggiImpostazioni() : null;
+        const voci = ss.getVoices() || [];
+        const v = (imp && imp.voce && voci.find((x) => x.voiceURI === imp.voce)) || scegliVoce(voci);
         if (v) u.voice = v;
-        u.rate = 1.02; u.pitch = 1;
-        const fine = setTimeout(resolve, 3000 + t.length * 90);
-        u.onend = u.onerror = () => { clearTimeout(fine); resolve(); };
+        u.rate = imp ? imp.vel : 1.02; u.pitch = 1;
+        vb.emit({ t: "parla", v: true });
+        const fine = setTimeout(() => { vb.emit({ t: "parla", v: false }); resolve(); }, 3000 + t.length * 90);
+        u.onend = u.onerror = () => { clearTimeout(fine); vb.emit({ t: "parla", v: false }); resolve(); };
         ss.speak(u);
       } catch (e) { resolve(); }
     });
@@ -4165,6 +4204,7 @@ class AssistentePanel extends HTMLElement {
       campo.value = "";
       const tid = this._tid, lista = this._chat;
       lista.push({ da: "io", testo: t });
+      vb.emit({ t: "utente", testo: t });
       this._pendT[tid] = (this._pendT[tid] || 0) + 1;
       disegna();
       const lavoro = (this._catena[tid] || Promise.resolve()).then(async () => {
@@ -4181,6 +4221,7 @@ class AssistentePanel extends HTMLElement {
             risposta = (r && r.testo) || "Non ho una risposta per questo.";
             if (this._tid === tid) { tocco = (r && r.tocco) || null; scelte = (r && Array.isArray(r.scelte)) ? r.scelte.slice(0, 3) : []; }
             lista.push({ da: "ai", testo: risposta });
+            vb.emit({ t: "lio", testo: risposta, tocco: (r && r.tocco) || null, scelte: (r && Array.isArray(r.scelte)) ? r.scelte.slice(0, 3) : [] });
           }
         } catch (e) {
           lista.push({ da: "ai", errore: true, testo: "Non riesco a rispondere adesso. Riprova tra un attimo." });
@@ -4203,7 +4244,10 @@ class AssistentePanel extends HTMLElement {
     const segna = (testo) => { campo.placeholder = testo || segnaposto; };
 
     /* -- Conversazione a voce: registro, il Raspberry trascrive (Whisper, in casa), rispondo, riascolto. -- */
-    const conv = { attiva: false, stato: "fermo", chiudi: null };
+    const conv = { attiva: false, stato: "fermo", chiudi: null, muto: false };
+    /* Canale verso la schermata di voce (lio_extra_voce.js): solo eventi, nessuna logica. */
+    const vb = this._voceBus || (this._voceBus = { fn: null, api: null, emit(e) { try { if (this.fn) this.fn(e); } catch (x) { /* la schermata non deve rompere la chat */ } } });
+    { let _st = "fermo"; Object.defineProperty(conv, "stato", { get: () => _st, set: (v) => { if (v !== _st) { _st = v; vb.emit({ t: "stato", v }); } }, enumerable: true }); }
     const fermaConversazione = () => {
       if (!conv.attiva) return;
       conv.attiva = false; conv.stato = "fermo"; finisciVoce = null; statoInvia();
@@ -4284,10 +4328,12 @@ class AssistentePanel extends HTMLElement {
       };
       proc.onaudioprocess = (ev) => {
         if (!conv.attiva || conv.stato === "pensa" || conv.stato === "risponde") return;
+        if (conv.muto) return;
         const d = ev.inputBuffer.getChannelData(0);
         let q = 0;
         for (let i = 0; i < d.length; i += 1) q += d[i] * d[i];
         const rms = Math.sqrt(q / d.length);
+        vb.emit({ t: "livello", v: rms });
         if (calib < 6) { rumore = Math.max(rumore, rms); calib += 1; return; }  // primi ~0,5 s: misuro il rumore di fondo
         const soglia = Math.max(0.015, rumore * 2.5);
         const copia = new Float32Array(d);
@@ -4321,6 +4367,14 @@ class AssistentePanel extends HTMLElement {
       };
     };
 
+    vb.api = {
+      muto: (on) => { conv.muto = !!on; },
+      attiva: () => conv.attiva,
+      avvia: () => { if (!conv.attiva) mic.click(); },
+      fine: () => { if (conv.attiva) fermaConversazione(); },
+      manda: (t) => manda(t, true),
+      interrompi: () => { try { if (W.speechSynthesis) W.speechSynthesis.cancel(); } catch (e) { /* ok */ } },
+    };
     mic.addEventListener("click", async () => {
       if (conv.attiva) { fermaConversazione(); this._toast("Ho smesso di ascoltare."); return; }
       if (inAscolto) { try { rec.stop(); } catch (e) { /* ok */ } return; }
@@ -4398,13 +4452,29 @@ class AssistentePanel extends HTMLElement {
     disegna();
     segnaposto = campo.placeholder;
     // stato del lavoro, carte da scegliere, Invia/Ferma, chiamata a voce, acquisti: modulo a parte, se manca la chat resta com'e'
+    if (EXTRA && EXTRA.caricaVoce && !this._VOCE) EXTRA.caricaVoce().then((V) => { if (V) this._VOCE = V; }, () => {});
     if (EXTRA && EXTRA.caricaChat) EXTRA.caricaChat().then((C) => {
       if (!C || !vivo) return;
       if (C.CSS && !this._cssChat) { this._cssChat = true; const st = document.createElement("style"); st.textContent = C.CSS; this.shadowRoot.appendChild(st); }
-      this._chatExtra = C.installa(this, h, { foglio, campo, invia, mic, chiudi, apriAssistente: () => { chiudi(); this._apriAssistente(); } });
+      this._chatExtra = C.installa(this, h, { foglio, campo, invia, mic, chiudi, apriVoce: () => this._apriVoce(mic), apriAssistente: () => { chiudi(); this._apriAssistente(); } });
     }, () => {});
     if (this._voceOk === undefined) this.call("voce_stato").then((st) => { this._voceOk = !!(st && st.disponibile); }, () => { this._voceOk = false; });
+    if (ascolta) {
+      let schermo = false;
+      try { schermo = sessionStorage.getItem("lio_voce_schermo") === "1"; sessionStorage.removeItem("lio_voce_schermo"); } catch (e) { schermo = false; }
+      if (schermo && this._VOCE && this._VOCE.apri) { this._apriVoce(mic); return; }
+    }
     if (ascolta) mic.click();  // dal microfono della schermata Oggi: si parte ad ascoltare subito
+  }
+
+  /* Schermata di conversazione vocale a tutto schermo; se il modulo manca o manca il consenso, si usa il microfono di sempre. */
+  _apriVoce(mic) {
+    const V = this._VOCE;
+    if (!V || !V.apri) { mic.click(); return; }
+    let ok = false;
+    try { ok = localStorage.getItem("assistente_voce_ok2") === "1"; } catch (e) { ok = false; }
+    if (!ok) { try { sessionStorage.setItem("lio_voce_schermo", "1"); } catch (e) { /* ok */ } mic.click(); return; }
+    V.apri(this, h, { bus: this._voceBus, call: (c, a) => this.call(c, a), toast: (t) => this._toast(t) });
   }
 
   /* Elenco delle chat e dei lavori: cambiare chat non perde niente, ogni chat ha i suoi messaggi. */
@@ -5251,7 +5321,17 @@ class AssistentePanel extends HTMLElement {
       return;
     }
     if (sez === "appunti" || sez === "impara") {
-      this._sezioneAppunti(b);
+      const slotMem = h("div");
+      b.appendChild(slotMem);
+      const vecchia = () => this._sezioneAppunti(slotMem);
+      if (EXTRA && EXTRA.caricaMemoria) {
+        EXTRA.caricaMemoria().then((M) => {
+          if (!M) { vecchia(); return; }
+          if (!this._cssMemoria) { this._cssMemoria = true; const st = document.createElement("style"); st.textContent = M.CSS; this.shadowRoot.appendChild(st); }
+          M.monta(this, h, slotMem, { chiedi: (t, d) => this._chiediTesto ? this._chiediTesto(t, d) : Promise.resolve(window.prompt(t, d)) });
+          this._sezioneAppunti(slotMem, true);
+        }, vecchia);
+      } else vecchia();
       this._sezioneStile(b);
       this._sezioneMemorie(b);
       return;
@@ -5264,6 +5344,14 @@ class AssistentePanel extends HTMLElement {
         if (M.CSS && !this._cssAgente) { this._cssAgente = true; const st = document.createElement("style"); st.textContent = M.CSS; this.shadowRoot.appendChild(st); }
         M.montaImpostazioni(this, h, boxAg);
       }, () => {});
+      const boxBn = h("div", { class: "sec" });
+      b.appendChild(boxBn);
+      if (EXTRA && EXTRA.caricaSalute) EXTRA.caricaSalute().then((M) => {
+        if (!M) return;
+        if (M.CSS && !this._cssSalute) { this._cssSalute = true; const st = document.createElement("style"); st.textContent = M.CSS; this.shadowRoot.appendChild(st); }
+        M.montaBenessere(this, h, boxBn);
+        M.montaLuoghi(this, h, boxBn);
+      }, () => {});
       return;
     }
     if (sez === "copie" || sez === "cloud") {
@@ -5275,6 +5363,14 @@ class AssistentePanel extends HTMLElement {
         if (!M || typeof M.montaSmb !== "function") return;
         if (M.CSS && !this._cssSmb) { this._cssSmb = true; const st = document.createElement("style"); st.textContent = M.CSS; this.shadowRoot.appendChild(st); }
         M.montaSmb(this, h, boxSmb);
+      }, () => {});
+      // Pagine condivise: schede con link a scadenza e revocabile (modulo caricato solo qui)
+      const boxPagine = h("div", { class: "sec" });
+      b.appendChild(boxPagine);
+      if (EXTRA && EXTRA.caricaPagine && !this._ruoloMembro) EXTRA.caricaPagine().then((M) => {
+        if (!M || typeof M.monta !== "function") return;
+        if (M.CSS && !this._cssPagine) { this._cssPagine = true; const st = document.createElement("style"); st.textContent = M.CSS; this.shadowRoot.appendChild(st); }
+        M.monta(this, h, boxPagine);
       }, () => {});
       // Google Drive, OneDrive e MEGA: stato, collegamento, spazio e risparmio (modulo caricato solo qui)
       const boxCloud = h("div", { class: "sec" });
@@ -5299,7 +5395,15 @@ class AssistentePanel extends HTMLElement {
           h("span", { class: "badge " + (okServ(x) ? "ok" : "warn"), text: String(x.stato) })));
       }
       b.appendChild(h("section", { class: "sec" }, coll,
-        h("div", { class: "imp-foot", text: "Password e chiavi non si inseriscono qui: restano nel file dei segreti di Home Assistant." })));
+        h("div", { class: "imp-foot", text: "Password e chiavi dei servizi di Lio non si inseriscono qui: restano nel file dei segreti di Home Assistant." })));
+      // Strumenti esterni (MCP): server scelti da te, uno per uno (modulo caricato solo qui)
+      const boxMcp = h("div", { class: "sec" });
+      b.appendChild(boxMcp);
+      if (EXTRA && EXTRA.caricaMcp) EXTRA.caricaMcp().then((M) => {
+        if (!M || typeof M.montaMcp !== "function") return;
+        if (M.CSS && !this._cssMcp) { this._cssMcp = true; const st = document.createElement("style"); st.textContent = M.CSS; this.shadowRoot.appendChild(st); }
+        M.montaMcp(this, h, boxMcp);
+      }, () => {});
     }
   }
 }

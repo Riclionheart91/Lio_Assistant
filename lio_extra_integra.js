@@ -80,10 +80,18 @@ function installaGesti(p, W) {
 /* Cloud (modulo facoltativo scritto a parte): null se il file non c'e'. */
 export function caricaCloud() { return carica("lio_extra_cloud.js"); }
 export function caricaSmb() { return carica("lio_extra_smb.js"); }
+export function caricaPagine() { return carica("lio_extra_pagine.js"); }
+export function caricaMcp() { return carica("lio_extra_mcp.js"); }
 export function caricaAgente() { return carica("lio_extra_agente.js"); }
+export function caricaIdee() { return carica("lio_extra_idee.js"); }
+export function caricaPersonalita() { return carica("lio_extra_personalita.js"); }
+export function caricaSalute() { return carica("lio_extra_salute.js"); }
 export function caricaFeed() { return carica("lio_extra_feed.js"); }
+export function caricaMemoria() { return carica("lio_extra_memoria.js"); }
 export function caricaThread() { return carica("lio_extra_thread.js"); }
 export function caricaChat() { return carica("lio_extra_chat.js"); }
+export function caricaVoce() { return carica("lio_extra_voce.js"); }
+export function caricaObiettivi() { return carica("lio_extra_obiettivi.js"); }
 export function caricaRegole() { return carica("lio_extra_regole.js"); }
 export function caricaAutomazioni() { return carica("lio_extra_automazioni.js"); }
 export function caricaPersone() { return carica("lio_extra_persone.js"); }
@@ -94,4 +102,6 @@ export function impostazioniExtra(p, W, b, h) {
   if (GESTI) prova(() => b.appendChild(GESTI.sezioneGesti(h, W.localStorage)));
   if (DIN) prova(() => b.appendChild(DIN.sezioneVibrazione(h)));
   prova(() => import("./lio_extra_push.js" + sfx).then((m) => m.montaPush(b, (c, a) => p.call(c, a))).catch(() => {}));
+  /* Personalità di Lio (nome, tono, proattività) */
+  prova(() => import("./lio_extra_personalita.js" + sfx).then((m) => { const box = h("div", { class: "card" }, h("div", { class: "lbl", text: "Personalità di Lio" })); b.appendChild(box); if (m.CSS && !p._cssPers) { p._cssPers = true; const st = document.createElement("style"); st.textContent = m.CSS; p.shadowRoot.appendChild(st); } m.monta(p, h, box); }).catch(() => {}));
 }

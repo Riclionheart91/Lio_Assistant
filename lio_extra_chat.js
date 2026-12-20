@@ -2,6 +2,8 @@
    confrontare i prezzi quando scrivi che vuoi comprare qualcosa. Stile Lio (verde acqua su scuro), nessun elemento copiato da altre app.
    Se questo modulo manca o fallisce, la chat funziona lo stesso. */
 
+const OSV = await import("./lio_extra_osservatori.js" + (new URL(import.meta.url).search || "")).catch(() => null);
+
 export const CSS = `
 .ch-pill{display:flex;align-items:center;gap:8px;align-self:center;max-width:calc(100% - 28px);margin:6px 14px 2px;padding:6px 8px 6px 12px;border-radius:20px;background:var(--card);border:1px solid var(--accent);color:var(--text);box-shadow:0 4px 14px rgba(0,0,0,.28);font-size:calc(13px * var(--ts,1));font-weight:600}
 .ch-pill[hidden]{display:none}
@@ -45,6 +47,13 @@ export function testoPill(j) {
 export function modoInvio(attivo, vuoto) { return attivo && vuoto ? "stop" : "invia"; }
 
 /* Frasi che dicono «voglio comprare qualcosa»: ritorna il prodotto o null. Mai se nel testo c'e' un numero lungo (carta, IBAN). */
+/* «seguiamo la ristrutturazione del bagno»: true se e' la richiesta di seguire un obiettivo (anteprima e creazione le fa Lio, con conferma) */
+export function rilevaObiettivo(testo) {
+  const t = String(testo || "").trim();
+  if (t.length < 8 || t.length > 160 || /\d[\d\s-]{11,}\d/.test(t)) return false;
+  return /^\s*(?:lio[,:]?\s*)?(?:(?:ok|senti)[,:]?\s*)?(?:seguiamo|seguire|seguimi|tieni traccia di|tieni d.occhio|nuovo obiettivo[:\s]|obiettivo[:\s])\s*\S+/i.test(t);
+}
+
 export function rilevaAcquisto(testo) {
   const t = String(testo || "").trim();
   if (t.length < 8 || t.length > 160 || /\d[\d\s-]{11,}\d/.test(t)) return null;
@@ -118,7 +127,7 @@ export function installa(p, h, o) {
   if (intest && o.mic) {
     const tel = h("button", { class: "icon-btn", "aria-label": "Parla con Lio a voce" });
     tel.appendChild(svgTelefono(doc));
-    tel.addEventListener("click", () => o.mic.click());
+    tel.addEventListener("click", () => (o.apriVoce ? o.apriVoce() : o.mic.click()));
     intest.appendChild(tel);
   }
 
@@ -128,8 +137,11 @@ export function installa(p, h, o) {
   function proponi() {
     clearTimeout(tPausa);
     tPausa = setTimeout(() => {
+      const frase = String(o.campo.value || "").trim();
       const prodotto = rilevaAcquisto(o.campo.value);
       while (slot.firstChild) slot.removeChild(slot.firstChild);
+      if (!prodotto && OSV) { OSV.proponiOsserva(p, h, slot, o.campo.value, dire); return; }   // «avvisami quando...»: anteprima e conferma
+      if (rilevaObiettivo(frase)) { schedaObiettivo(frase); return; }
       if (!prodotto || prodotto === proposto) return;
       const ck = h("span", { class: "ck", "aria-hidden": "true", text: "✓" });
       const c = h("button", { class: "ch-card", "aria-pressed": "false", "aria-label": "Confronta i prezzi di " + prodotto }, ck,
@@ -148,6 +160,27 @@ export function installa(p, h, o) {
       });
       slot.appendChild(c);
     }, 450);
+  }
+
+  /* carta «Segui questo obiettivo»: anteprima fatta da Lio, creazione solo dopo la tua conferma */
+  function schedaObiettivo(frase) {
+    const c = h("button", { class: "ch-card", "aria-pressed": "false", "aria-label": "Crea un obiettivo da: " + frase },
+      h("span", { class: "ck", "aria-hidden": "true", text: "✓" }),
+      h("span", { class: "m" }, h("span", { class: "tt", text: "🎯 Segui questo obiettivo" }), h("span", { class: "ss", text: "Ti mostro l'anteprima: lo creo solo se confermi." })));
+    c.addEventListener("click", async () => {
+      if (c.getAttribute("aria-pressed") === "true") return;
+      c.setAttribute("aria-pressed", "true");
+      try {
+        const r = ((await p.call("obiettivo_anteprima", { testo: frase })) || {}).anteprima;
+        if (!r) { dire("Non ho capito quale obiettivo seguire."); c.setAttribute("aria-pressed", "false"); return; }
+        const si = p._conferma ? await p._conferma({ titolo: "Creare l'obiettivo?", conferma: "Crea", testo: r.testo }) : false;
+        if (!si) { c.setAttribute("aria-pressed", "false"); return; }
+        await p.call("obiettivo_crea", { titolo: r.titolo, modello: r.modello || "", scadenza: r.scadenza || "", conferma: true });
+        dire("Obiettivo creato: lo trovi in Oggi › Obiettivi.");
+        while (slot.firstChild) slot.removeChild(slot.firstChild);
+      } catch (e) { c.setAttribute("aria-pressed", "false"); dire(e.message || "Non riesco a crearlo."); }
+    });
+    slot.appendChild(c);
   }
 
   /* stato dei lavori */
