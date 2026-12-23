@@ -160,6 +160,9 @@ export const CSS = `
 .ch-stato .adesso .btn-row{margin-top:16px;gap:10px;flex-wrap:nowrap;padding:0}
 .ch-stato .adesso .btn-row .btn{min-height:48px;border-radius:24px;font-size:calc(16px * var(--ts,1));font-weight:600}
 .ch-stato .adesso .btn-row .btn.primary{flex:1}
+.ch-stato .adesso .btn-row .btn:not(.primary){flex:0 0 48px;padding:0;font-size:20px;display:inline-flex;align-items:center;justify-content:center}
+.ch-stato .adesso .btn-row .btn.danger{flex:0 0 48px;padding:0;display:inline-flex;align-items:center;justify-content:center;color:var(--danger,#E5776B)}
+.ch-stato .adesso .btn-row .btn{padding-left:14px;padding-right:14px}
 .ch-stato .adesso .btn-row .btn.plain{padding:0 22px;font-weight:500}
 .ch-stato-altro{min-height:36px;padding:0 14px;background:transparent;color:var(--sub);font-weight:500}
 .sheet.chatsheet.chatpage.muse .sugg{padding:var(--sp-1,4px) var(--sp-4,16px)}
@@ -297,7 +300,7 @@ export function costruisciVoci(d) {
   const serv = Array.isArray(d.servizi) ? d.servizi : [];
   const trova = (re) => serv.find((x) => re.test(String((x && x.nome) || "")));
   const o = trova(/^outlook$/i);
-  out.push({ id: "outlook", cat: "posta", ico: "posta", nome: "Outlook", stato: statoNorm(o ? o.stato : "da_collegare"), info: "Posta e calendario di lavoro", apri: { tipo: "imp", sez: "collegamenti" } });
+  out.push({ id: "outlook", cat: "posta", ico: "posta", nome: "Outlook", stato: statoNorm(o ? o.stato : "da_collegare"), info: "Posta e calendario di lavoro", apri: (o && statoNorm(o.stato) === "ricollegare") ? { tipo: "outlook" } : { tipo: "imp", sez: "collegamenti" } });
   const ic = trova(/icloud/i);
   out.push({ id: "icloud_cal", cat: "calendario", ico: "calendario", nome: "iCloud calendario", stato: statoNorm(ic ? ic.stato : "da_collegare"), info: "Eventi e promemoria", apri: { tipo: "imp", sez: "collegamenti" } });
   for (const c of Array.isArray(d.cloud) ? d.cloud : []) {
@@ -540,6 +543,7 @@ function apriVoce(p, h, v, opz) {
   const no = () => prova(() => p._toast("Questa parte non \u00e8 disponibile adesso."));
   const X = opz && opz.extra;
   const a = v.apri;
+  if (a.tipo === "outlook") { p._ricollegaOutlook(); return; }
   if (a.tipo === "imp") { p._impVai(a.sez); return; }
   if (a.tipo === "cloud" && X && X.caricaCloud) { X.caricaCloud().then((M) => { if (!M || !M.apriCloud) return no(); css(M); M.apriCloud(p, h); }, no); return; }
   if (a.tipo === "smb" && X && X.caricaSmb) { X.caricaSmb().then((M) => { if (!M || !M.montaSmb) return no(); css(M); p._foglio("Archivio in rete", (cp) => M.montaSmb(p, h, cp)); }, no); return; }

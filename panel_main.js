@@ -1896,8 +1896,17 @@ class AssistentePanel extends HTMLElement {
       const si = await this._conferma({ titolo: "Chiudere la pratica?", conferma: "Chiudi", testo: "La segno come risolta. La mail non si sposta.", dettagli: [c.titolo || ""] });
       if (si) this._azione(fatto, () => this.call("chiudi", { id: Number(c.id), conferma: true }), "Pratica chiusa.", () => this._go(this._tab));
     });
-    const dopo = h("button", { class: "btn plain", "aria-label": "Rimanda: " + (c.titolo || "la pratica"), onclick: () => this._rimanda("p:" + c.id, () => this._go(this._tab)) }, "Dopo");
-    sec.appendChild(h("div", { class: "btn-row" }, soloSeCe ? [apri, dopo] : [apri, fatto, dopo]));   // in Chat: Apri e Dopo; "Chiudi" sta nella pratica
+    const dopo = h("button", { class: "btn plain", "aria-label": "Rimanda: " + (c.titolo || "la pratica"), title: "Dopo", onclick: () => this._rimanda("p:" + c.id, () => this._go(this._tab)) }, "\u23F0");
+    // Cestino = elimina la pratica E la mail (Posta eliminata di Outlook, recuperabile). "Togli" = via dalle pratiche, la mail resta.
+    const cest = h("button", { class: "btn plain danger", type: "button", "aria-label": "Elimina pratica e mail: " + (c.titolo || "la pratica"), title: "Elimina pratica e mail" }, "\uD83D\uDDD1\uFE0F");
+    cest.addEventListener("click", async () => {
+      const si = await this._conferma({ titolo: "Eliminare pratica e mail?", pericolo: true, conferma: "Elimina",
+        testo: "La pratica sparisce e l'email va in \u00ABPosta eliminata\u00BB di Outlook (la puoi recuperare da l\u00EC).", dettagli: [c.titolo || ""] });
+      if (si) this._azione(cest, () => this.call("cestina", { id: Number(c.id), conferma: true }).then((r) => { if (r && r.annulla) this._toastAnnulla("Pratica e mail eliminate."); else this._toast("Pratica e mail eliminate."); return r; }), "", () => this._go(this._tab));
+    });
+    const togli = h("button", { class: "btn plain", type: "button", "aria-label": "Togli dalle pratiche, la mail resta: " + (c.titolo || "la pratica"), title: "Togli dalle pratiche (la mail resta)" }, "\u2705");
+    togli.addEventListener("click", () => this._azione(togli, () => this.call("chiudi", { id: Number(c.id), conferma: true }), "Tolta dalle pratiche. La mail resta.", () => this._go(this._tab)));
+    sec.appendChild(h("div", { class: "btn-row" }, soloSeCe ? [apri, dopo, togli, cest] : [apri, fatto, dopo, togli, cest]));
     return sec;
   }
 
@@ -5580,7 +5589,6 @@ class AssistentePanel extends HTMLElement {
       this.call("wallet_regole").then((d) => { const n = ((d || {}).salvadanai || []).length; if (n) rSoldi._v.textContent = n + (n === 1 ? " salvadanaio" : " salvadanai"); }, () => {});
       gruppo("Account",
         this._impRiga("collega", "#2B7A9B", "Integrazioni", "", () => this._impVai("integrazioni")),
-        this._impRiga("collega", "#0F6E64", "Collegamenti", !elenco.length ? "" : (daControllare ? daControllare + " da controllare" : "Tutto ok"), () => this._impVai("collegamenti")),
         this._impRiga("posta", "#0F6E64", "Posta", "", () => this._impVai("posta")),
         rSoldi,
         this._impRiga("casa", "#A87B0B", "Casa", "", () => this._impVai("casa")));
@@ -5769,25 +5777,7 @@ class AssistentePanel extends HTMLElement {
       this._sezioneCasa(b);
       return;
     }
-    if (sez === "collegamenti") {
-      const coll = h("div", { class: "list" });
-      if (!elenco.length) coll.appendChild(this._msg("Stato dei collegamenti non disponibile."));
-      for (const x of elenco) {
-        const ric = /^outlook$/i.test(String(x.nome)) && !okServ(x) ? h("button", { class: "btn", type: "button", onclick: () => this._ricollegaOutlook() }, "Ricollega") : null;
-        coll.appendChild(h("div", { class: "sw-row" }, h("div", { class: "m" }, h("div", { class: "tt", text: x.nome })),
-          ric, h("span", { class: "badge " + (okServ(x) ? "ok" : "warn"), text: String(x.stato) })));
-      }
-      b.appendChild(h("section", { class: "sec" }, coll,
-        h("div", { class: "imp-foot", text: "Password e chiavi dei servizi di Lio non si inseriscono qui: restano nel file dei segreti di Home Assistant." })));
-      // Strumenti esterni (MCP): server scelti da te, uno per uno (modulo caricato solo qui)
-      const boxMcp = h("div", { class: "sec" });
-      b.appendChild(boxMcp);
-      if (EXTRA && EXTRA.caricaMcp) EXTRA.caricaMcp().then((M) => {
-        if (!M || typeof M.montaMcp !== "function") return;
-        if (M.CSS && !this._cssMcp) { this._cssMcp = true; const st = document.createElement("style"); st.textContent = M.CSS; this.shadowRoot.appendChild(st); }
-        M.montaMcp(this, h, boxMcp);
-      }, () => {});
-    }
+    if (sez === "collegamenti") { this._museSezione("integrazioni", b); return; }  // vecchia schermata: ora tutto sta in Integrazioni
   }
 }
 
